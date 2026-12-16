@@ -61,14 +61,25 @@ function getDimensions(filePath) {
   return { w, h }
 }
 
+// Explicit per-UUID orientation fixes for inverted flatbed scans in the local FPA archive
+const FPA_ROTATE_180 = new Set([
+  '0b11ba38c9a34f58a2f13d696b05637f', // HARMAN Phoenix 200 120 (scanned upside down)
+])
+const FPA_FRONT_ROW_OVERRIDE = {
+  '0e16f7ae50164c658acd22b8d62e52aa': 0, // Shanghai GP3 100 127 (Row 0 is upright front)
+}
+
 /**
  * Smartly splits an unfolded FPA film box die-cut net scan into front, end, leftEnd, top, and back faces.
  * Detects the two vertical spine creases via edge projection, slices the 4 horizontal box panels,
  * and picks the printed end-flap row (highest side-flap ink contrast) as the hero upright front face.
  */
-function cropFpaBoxNet(srcPath, stem) {
+function cropFpaBoxNet(srcPath, stem, uuid = '') {
   const trimmed = join(tmp, `${stem}_trim.jpg`)
-  runMagick([srcPath, '-fuzz', '9%', '-trim', '+repage', '-quality', '92', trimmed])
+  const preArgs = [srcPath]
+  if (FPA_ROTATE_180.has(uuid)) preArgs.push('-rotate', '180')
+  preArgs.push('-fuzz', '9%', '-trim', '+repage', '-quality', '92', trimmed)
+  runMagick(preArgs)
   const { w, h } = getDimensions(trimmed)
   if (!w || !h || w < 80 || h < 80) return null
 
@@ -187,11 +198,15 @@ function cropFpaBoxNet(srcPath, stem) {
   })
 
   let frontIdx = 1
-  let bestScore = -1
-  for (let i = 0; i < 4; i++) {
-    if (panelScores[i] > bestScore) {
-      bestScore = panelScores[i]
-      frontIdx = i
+  if (uuid && Object.prototype.hasOwnProperty.call(FPA_FRONT_ROW_OVERRIDE, uuid)) {
+    frontIdx = FPA_FRONT_ROW_OVERRIDE[uuid]
+  } else {
+    let bestScore = -1
+    for (let i = 0; i < 4; i++) {
+      if (panelScores[i] > bestScore) {
+        bestScore = panelScores[i]
+        frontIdx = i
+      }
     }
   }
 
@@ -361,7 +376,7 @@ try {
     const scanPath = scansByUuid.get(row.id)
     if (!scanPath) continue
     try {
-      const faces = cropFpaBoxNet(scanPath, `pkg_${row.id.slice(0, 8)}`)
+      const faces = cropFpaBoxNet(scanPath, `pkg_${row.id.slice(0, 8)}`, row.id)
       if (faces) {
         filmsOut[row.id] = faces
         pkgTexturesCache.set(row.id, faces)
@@ -385,7 +400,7 @@ try {
       let faces = pkgTexturesCache.get(preferredUuid)
       if (!faces && scansByUuid.has(preferredUuid)) {
         try {
-          faces = cropFpaBoxNet(scansByUuid.get(preferredUuid), `film_${row.id}`)
+          faces = cropFpaBoxNet(scansByUuid.get(preferredUuid), `film_${row.id}`, preferredUuid)
         } catch {
           faces = null
         }

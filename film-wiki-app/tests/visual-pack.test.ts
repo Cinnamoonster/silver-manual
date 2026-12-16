@@ -8,6 +8,7 @@ import {
   isSafeVisualUri,
   parseVisualPack,
   resolveBrandLogo,
+  resolveEffectiveVisualMode,
   resolveFilmTextures,
   summarizeVisualPack,
   validateVisualPackUrl,
@@ -79,6 +80,13 @@ test('parseVisualPack validates schema, filters unsafe entries, and summarizes c
 test('parseVisualPack rejects invalid schema or empty payloads', () => {
   assert.throws(() => parseVisualPack({ schema: 'wrong/1', films: {}, brands: {} }))
   assert.throws(() => parseVisualPack({ schema: VISUAL_PACK_SCHEMA, films: {}, brands: {} }))
+})
+
+test('resolveEffectiveVisualMode gates photo mode on an installed local visual pack', () => {
+  assert.equal(resolveEffectiveVisualMode('vector', false), 'vector')
+  assert.equal(resolveEffectiveVisualMode('vector', true), 'vector')
+  assert.equal(resolveEffectiveVisualMode('photo', false), 'vector')
+  assert.equal(resolveEffectiveVisualMode('photo', true), 'photo')
 })
 
 test('validateVisualPackUrl accepts http/https and rejects other protocols', () => {

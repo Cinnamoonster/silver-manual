@@ -2,7 +2,7 @@
   "expo": {
     "name": "银盐手册",
     "slug": "film-wiki",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "icon": "./assets/mark.png",
     "orientation": "default",
     "scheme": "filmwiki",
@@ -15,7 +15,7 @@
     },
     "android": {
       "package": "studio.filmwiki.mobile",
-      "versionCode": 1,
+      "versionCode": 3,
       "allowBackup": false,
       "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
       "adaptiveIcon": {

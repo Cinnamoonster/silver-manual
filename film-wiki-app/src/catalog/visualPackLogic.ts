@@ -1,5 +1,14 @@
 export const VISUAL_PACK_SCHEMA = 'silver-visual-pack/1' as const
 
+export type VisualDisplayMode = 'vector' | 'photo'
+
+export function resolveEffectiveVisualMode(
+  preferred: VisualDisplayMode,
+  hasPack: boolean,
+): VisualDisplayMode {
+  return preferred === 'photo' && hasPack ? 'photo' : 'vector'
+}
+
 export type BrandKey =
   | 'adox'
   | 'agfa'

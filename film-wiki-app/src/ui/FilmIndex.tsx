@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { AccessibilityInfo, Pressable, ScrollView, Text, View } from 'react-native'
 import { LayoutGrid, List } from 'lucide-react-native'
 import type { Catalog, Summary } from '../catalog'
+import { useVisualPack } from '../catalog/visualPack'
 import { C, style as s } from './kit'
 import { LetterRail } from './LetterRail'
 import { Entry } from './LibraryEntries'
@@ -38,6 +39,7 @@ export function FilmIndex({ catalog, open }: { catalog: Catalog; open: (id: stri
   const [height, setHeight] = useState(0)
   const [scrollY, setScrollY] = useState(0)
   const [reduced, setReduced] = useState(false)
+  const vpack = useVisualPack()
 
   useEffect(() => {
     let live = true
@@ -168,15 +170,54 @@ export function FilmIndex({ catalog, open }: { catalog: Catalog; open: (id: stri
             {rack ? '顶面参数签 · 滑动景深检视' : '按名称排列 / 滑动字母快查'}
           </Text>
         </View>
-        <View
-          style={{
-            flexDirection: 'row',
-            backgroundColor: rack ? '#232c29' : '#dedfd8',
-            borderRadius: 9,
-            padding: 2,
-            gap: 2,
-          }}
-        >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          {vpack.hasPack && (
+            <Pressable
+              testID="library-visual-quick-toggle"
+              accessibilityRole="button"
+              onPress={() => vpack.setMode(vpack.effectiveMode === 'photo' ? 'vector' : 'photo')}
+              style={{
+                paddingHorizontal: 9,
+                minHeight: 34,
+                borderRadius: 8,
+                justifyContent: 'center',
+                backgroundColor:
+                  vpack.effectiveMode === 'photo'
+                    ? rack
+                      ? '#2f5b43'
+                      : '#e3efe7'
+                    : rack
+                      ? '#232c29'
+                      : '#dedfd8',
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 12,
+                  fontWeight: '700',
+                  color:
+                    vpack.effectiveMode === 'photo'
+                      ? rack
+                        ? '#e8f7ee'
+                        : C.green
+                      : rack
+                        ? '#9eb0aa'
+                        : C.hint,
+                }}
+              >
+                {vpack.effectiveMode === 'photo' ? '实拍' : '矢量'}
+              </Text>
+            </Pressable>
+          )}
+          <View
+            style={{
+              flexDirection: 'row',
+              backgroundColor: rack ? '#232c29' : '#dedfd8',
+              borderRadius: 9,
+              padding: 2,
+              gap: 2,
+            }}
+          >
           {(
             [
               ['rack', '胶卷架', LayoutGrid],
@@ -217,6 +258,7 @@ export function FilmIndex({ catalog, open }: { catalog: Catalog; open: (id: stri
               </Pressable>
             )
           })}
+          </View>
         </View>
       </View>
       <ScrollView

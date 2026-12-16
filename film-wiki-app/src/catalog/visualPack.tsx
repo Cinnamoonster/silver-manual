@@ -4,19 +4,30 @@ import { Directory, File, Paths } from 'expo-file-system'
 import {
   parseVisualPack,
   resolveBrandLogo,
+  resolveEffectiveVisualMode,
   resolveFilmTextures,
   summarizeVisualPack,
   validateVisualPackUrl,
   type BoxFaceTextures,
+  type VisualDisplayMode,
   type VisualPackData,
   type VisualPackSummary,
 } from './visualPackLogic'
 
-export type { BoxFaceTextures, VisualPackData, VisualPackSummary } from './visualPackLogic'
+export type {
+  BoxFaceTextures,
+  VisualDisplayMode,
+  VisualPackData,
+  VisualPackSummary,
+} from './visualPackLogic'
 
 type VisualPackAPI = {
   pack: VisualPackData | null
+  hasPack: boolean
   summary: VisualPackSummary | null
+  mode: VisualDisplayMode
+  effectiveMode: VisualDisplayMode
+  setMode: (next: VisualDisplayMode) => void
   busy: boolean
   status: string
   error: string
@@ -30,6 +41,8 @@ type VisualPackAPI = {
 
 const PACK_DIR_NAME = 'silver-visual-pack'
 const PACK_INDEX_NAME = 'index.json'
+const PACK_PREFS_NAME = 'prefs.json'
+const WEB_MODE_KEY = 'silver-visual-display-mode'
 
 function packDir() {
   return new Directory(Paths.document, PACK_DIR_NAME)
@@ -37,6 +50,44 @@ function packDir() {
 
 function indexFile() {
   return new File(packDir(), PACK_INDEX_NAME)
+}
+
+function prefsFile() {
+  return new File(packDir(), PACK_PREFS_NAME)
+}
+
+function loadSavedMode(hasInitialPack: boolean): VisualDisplayMode {
+  try {
+    if (Platform.OS === 'web') {
+      const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(WEB_MODE_KEY) : null
+      if (raw === 'vector' || raw === 'photo') return raw
+      return hasInitialPack ? 'photo' : 'vector'
+    }
+    const f = prefsFile()
+    if (f.exists) {
+      const parsed = JSON.parse(f.textSync()) as { mode?: string }
+      if (parsed.mode === 'vector' || parsed.mode === 'photo') return parsed.mode
+    }
+  } catch {
+    // ignore preference read failure
+  }
+  return hasInitialPack ? 'photo' : 'vector'
+}
+
+function saveMode(mode: VisualDisplayMode) {
+  try {
+    if (Platform.OS === 'web') {
+      if (typeof localStorage !== 'undefined') localStorage.setItem(WEB_MODE_KEY, mode)
+      return
+    }
+    const dir = packDir()
+    if (!dir.exists) dir.create({ idempotent: true, intermediates: true })
+    const f = prefsFile()
+    f.create({ overwrite: true })
+    f.write(JSON.stringify({ mode }))
+  } catch {
+    // ignore preference write failure
+  }
 }
 
 function decodeBase64ToBytes(b64: string): Uint8Array {
@@ -146,7 +197,11 @@ const noopAsync = async () => {
 
 const VisualPackContext = createContext<VisualPackAPI>({
   pack: null,
+  hasPack: false,
   summary: null,
+  mode: 'vector',
+  effectiveMode: 'vector',
+  setMode: () => {},
   busy: false,
   status: '',
   error: '',
@@ -162,16 +217,26 @@ export const useVisualPack = () => useContext(VisualPackContext)
 
 export function VisualPackProvider({ children }: { children: React.ReactNode }) {
   const [pack, setPack] = useState<VisualPackData | null>(() => loadSavedNativePack())
+  const [mode, setModeState] = useState<VisualDisplayMode>(() => loadSavedMode(Boolean(pack)))
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
+
+  const setMode = useCallback((next: VisualDisplayMode) => {
+    setModeState(next)
+    saveMode(next)
+    setError('')
+    setStatus(next === 'vector' ? '已切换至内置原创矢量盒标与品牌标识' : '')
+  }, [])
 
   const installParsed = useCallback((parsed: VisualPackData): VisualPackSummary => {
     const active = Platform.OS === 'web' ? parsed : persistPackNative(parsed)
     const info = summarizeVisualPack(active)
     setPack(active)
+    setModeState('photo')
+    saveMode('photo')
     setError('')
-    setStatus(`已载入真实包装图包：${info.filmCount} 款胶片 · ${info.packagingCount} 件包装 · ${info.brandCount} 个品牌`)
+    setStatus(`已载入并启用实拍图包：${info.filmCount} 款胶片 · ${info.packagingCount} 件包装 · ${info.brandCount} 个品牌`)
     return info
   }, [])
 
@@ -249,8 +314,10 @@ export function VisualPackProvider({ children }: { children: React.ReactNode }) 
   const clearPack = useCallback(() => {
     removeNativePack()
     setPack(null)
+    setModeState('vector')
+    saveMode('vector')
     setError('')
-    setStatus('已恢复内置矢量盒标与品牌标识')
+    setStatus('已移除本地实拍图包，当前显示原创矢量盒标')
   }, [])
 
   // Allow local dev/QA preview tools on Web to load a user-generated pack cleanly.
@@ -258,30 +325,40 @@ export function VisualPackProvider({ children }: { children: React.ReactNode }) 
     if (Platform.OS !== 'web' || typeof window === 'undefined') return
     const win = window as unknown as {
       __SILVER_LOAD_VISUAL_PACK__?: (raw: unknown) => VisualPackSummary
+      __SILVER_SET_VISUAL_MODE__?: (m: VisualDisplayMode) => void
       __SILVER_CLEAR_VISUAL_PACK__?: () => void
     }
     win.__SILVER_LOAD_VISUAL_PACK__ = (raw: unknown) => installParsed(parseVisualPack(raw))
+    win.__SILVER_SET_VISUAL_MODE__ = setMode
     win.__SILVER_CLEAR_VISUAL_PACK__ = clearPack
     return () => {
       delete win.__SILVER_LOAD_VISUAL_PACK__
+      delete win.__SILVER_SET_VISUAL_MODE__
       delete win.__SILVER_CLEAR_VISUAL_PACK__
     }
-  }, [clearPack, installParsed])
+  }, [clearPack, installParsed, setMode])
 
+  const hasPack = Boolean(pack)
+  const effectiveMode = resolveEffectiveVisualMode(mode, hasPack)
+  const activePack = effectiveMode === 'photo' ? pack : null
   const summary = useMemo(() => (pack ? summarizeVisualPack(pack) : null), [pack])
   const texturesFor = useCallback(
-    (id: string, relatedIds?: readonly string[]) => resolveFilmTextures(pack, id, relatedIds),
-    [pack],
+    (id: string, relatedIds?: readonly string[]) => resolveFilmTextures(activePack, id, relatedIds),
+    [activePack],
   )
   const brandLogoFor = useCallback(
-    (id: string, title?: string) => resolveBrandLogo(pack, id, title),
-    [pack],
+    (id: string, title?: string) => resolveBrandLogo(activePack, id, title),
+    [activePack],
   )
 
   const value = useMemo<VisualPackAPI>(
     () => ({
       pack,
+      hasPack,
       summary,
+      mode,
+      effectiveMode,
+      setMode,
       busy,
       status,
       error,
@@ -292,7 +369,23 @@ export function VisualPackProvider({ children }: { children: React.ReactNode }) 
       texturesFor,
       brandLogoFor,
     }),
-    [pack, summary, busy, status, error, importFromJsonText, importFromFile, importFromUrl, clearPack, texturesFor, brandLogoFor],
+    [
+      pack,
+      hasPack,
+      summary,
+      mode,
+      effectiveMode,
+      setMode,
+      busy,
+      status,
+      error,
+      importFromJsonText,
+      importFromFile,
+      importFromUrl,
+      clearPack,
+      texturesFor,
+      brandLogoFor,
+    ],
   )
 
   return <VisualPackContext.Provider value={value}>{children}</VisualPackContext.Provider>

@@ -241,6 +241,92 @@ export function Settings({
         }}
       />
       <VoiceCheck />
+      <H>外观与包装展示</H>
+      <Body muted>
+        自由切换全量原创矢量盒标（内置）或本地实拍外盒图包（覆盖 3D 可旋转纸盒、胶卷架与品牌标识）。已导入图包会保留在本机，随时可切回矢量模式。
+      </Body>
+      <View testID="settings-visual-mode-choice">
+        <Choice
+          value={vpack.mode === 'photo' ? '实拍外盒（图包）' : '矢量盒标（内置）'}
+          options={['矢量盒标（内置）', '实拍外盒（图包）']}
+          change={(v) => {
+            vpack.setMode(v === '实拍外盒（图包）' ? 'photo' : 'vector')
+          }}
+        />
+      </View>
+      <View testID="settings-visual-pack-status" style={[s.box, { gap: 6 }]}>
+        <Text style={[s.body, { fontWeight: '700' }]}>
+          {vpack.effectiveMode === 'photo' && vpack.summary
+            ? `当前生效：实拍外盒 · ${vpack.summary.filmCount} 款胶片 · ${vpack.summary.packagingCount} 件包装 · ${vpack.summary.brandCount} 个品牌`
+            : vpack.hasPack && vpack.summary
+              ? `当前生效：原创矢量盒标（本机已缓存图包，可随时切回实拍）`
+              : vpack.mode === 'photo'
+                ? '尚未导入本地实拍图包（当前暂以矢量盒标展示）'
+                : '当前生效：原创矢量盒标与 22 家品牌标识'}
+        </Text>
+        <Text style={[s.meta, { letterSpacing: 0 }]}>
+          {vpack.summary
+            ? `本机图包 v${vpack.summary.version} · ${vpack.summary.filmCount} 款胶片 / ${vpack.summary.packagingCount} 件包装 / ${vpack.summary.brandCount} 个品牌`
+            : '请先在下方导入本地生成的 silver-visual-pack.json 图包'}
+        </Text>
+      </View>
+      {Platform.OS === 'web' && (
+        <input
+          ref={vpackFileInput}
+          type="file"
+          accept="application/json,.json"
+          style={{ display: 'none' }}
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            event.target.value = ''
+            if (!file) return
+            void file.text().then((txt) => vpack.importFromJsonText(txt)).catch(() => {})
+          }}
+        />
+      )}
+      <Btn
+        muted
+        disabled={vpack.busy}
+        label={
+          vpack.busy
+            ? '正在载入图包…'
+            : vpack.hasPack
+              ? '重新导入 / 替换本地图包 JSON'
+              : '选择本地图包 JSON 导入'
+        }
+        action={() => {
+          if (Platform.OS === 'web') {
+            vpackFileInput.current?.click()
+          } else {
+            void vpack.importFromFile().catch(() => {})
+          }
+        }}
+      />
+      <Fold title="从局域网或链接拉取图包">
+        <Body muted>可在电脑运行图包构建脚本后通过局域网 HTTP 或个人地址拉取至手机。</Body>
+        <Field
+          label="图包地址"
+          hint="http://192.168.1.x:8080/silver-visual-pack.json"
+          value={vpackUrl}
+          change={setVpackUrl}
+        />
+        <Btn
+          muted
+          disabled={vpack.busy || !vpackUrl.trim()}
+          label="拉取并载入图包"
+          action={() => {
+            void vpack.importFromUrl(vpackUrl).catch(() => {})
+          }}
+        />
+      </Fold>
+      {vpack.hasPack && (
+        <Fold title="删除本机缓存的实拍图包">
+          <Body muted>清除已解包到本机的实拍图片缓存并恢复矢量模式，不影响个人冲洗记录。</Body>
+          <Btn muted disabled={vpack.busy} label="删除本机图包缓存" action={vpack.clearPack} />
+        </Fold>
+      )}
+      {!!vpack.status && <Body css={{ color: C.green }}>{vpack.status}</Body>}
+      {!!vpack.error && <Body css={{ color: C.accent }}>{vpack.error}</Body>}
       <H>本地档案</H>
       <Body muted>导出含私人备注、胶卷、预设、实验版本、计划、事件和结果，不含模型凭据与收藏。图片仅保留本机路径。</Body>
       <Btn
@@ -481,70 +567,6 @@ export function Settings({
           <Btn muted disabled={!!downloadStage} label="恢复内置资料库" action={handleResetCatalog} />
         </Fold>
       )}
-      <H>真实外盒与品牌图包（本地可选）</H>
-      <Body muted>
-        默认展示原创矢量盒标与品牌标识。如需将本地收集的真实外盒扫描图覆盖在 3D 可旋转纸盒、胶卷架与品牌标上，可导入本地图包（仅存于本机，不随公开安装包分发）。
-      </Body>
-      <View testID="settings-visual-pack-status" style={[s.box, { gap: 6 }]}>
-        <Text style={[s.body, { fontWeight: '700' }]}>
-          {vpack.summary
-            ? `已载入图包 · ${vpack.summary.filmCount} 款胶片 · ${vpack.summary.packagingCount} 件包装 · ${vpack.summary.brandCount} 个品牌`
-            : '当前模式 · 原创矢量盒标与品牌标识'}
-        </Text>
-        <Text style={[s.meta, { letterSpacing: 0 }]}>
-          {vpack.summary
-            ? `版本 ${vpack.summary.version} · 已自动覆盖 3D 纸盒与胶卷架`
-            : '支持导入由本地工具生成的 silver-visual-pack.json'}
-        </Text>
-      </View>
-      {Platform.OS === 'web' && (
-        <input
-          ref={vpackFileInput}
-          type="file"
-          accept="application/json,.json"
-          style={{ display: 'none' }}
-          onChange={(event) => {
-            const file = event.target.files?.[0]
-            event.target.value = ''
-            if (!file) return
-            void file.text().then((txt) => vpack.importFromJsonText(txt)).catch(() => {})
-          }}
-        />
-      )}
-      <Btn
-        muted
-        disabled={vpack.busy}
-        label={vpack.busy ? '正在载入图包…' : '选择本地图包 JSON 导入'}
-        action={() => {
-          if (Platform.OS === 'web') {
-            vpackFileInput.current?.click()
-          } else {
-            void vpack.importFromFile().catch(() => {})
-          }
-        }}
-      />
-      <Fold title="从局域网或链接拉取图包">
-        <Body muted>可在电脑运行图包构建脚本后通过局域网 HTTP 或个人地址拉取至手机。</Body>
-        <Field
-          label="图包地址"
-          hint="http://192.168.1.x:8080/silver-visual-pack.json"
-          value={vpackUrl}
-          change={setVpackUrl}
-        />
-        <Btn
-          muted
-          disabled={vpack.busy || !vpackUrl.trim()}
-          label="拉取并载入图包"
-          action={() => {
-            void vpack.importFromUrl(vpackUrl).catch(() => {})
-          }}
-        />
-      </Fold>
-      {vpack.summary && (
-        <Btn muted disabled={vpack.busy} label="移除本地图包，恢复矢量模式" action={vpack.clearPack} />
-      )}
-      {!!vpack.status && <Body css={{ color: C.green }}>{vpack.status}</Body>}
-      {!!vpack.error && <Body css={{ color: C.accent }}>{vpack.error}</Body>}
       <Fold title="资料版本与署名">
         <View testID="settings-catalog-manifest" style={[s.box, { gap: 6 }]}>
           <Text style={[s.body, { fontWeight: '700' }]}>
