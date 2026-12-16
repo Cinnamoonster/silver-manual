@@ -10,7 +10,7 @@
 
 <p>
   <a href="https://github.com/Cinnamoonster/silver-manual/releases/latest">
-    <img src="https://img.shields.io/badge/Android%20APK-v1.0.0%20arm64--v8a-1b7c4d?style=flat-square&logo=android&logoColor=white" alt="Download Android APK" />
+    <img src="https://img.shields.io/badge/Android%20APK-v1.0.1%20arm64--v8a-1b7c4d?style=flat-square&logo=android&logoColor=white" alt="Download Android APK" />
   </a>
   <img src="https://img.shields.io/badge/React%20Native-0.85-1b2620?style=flat-square" alt="React Native" />
   <img src="https://img.shields.io/badge/Expo%20SDK-56-2c4a3e?style=flat-square" alt="Expo SDK 56" />
@@ -30,8 +30,8 @@
 
 > **无需联网、开箱即用**：安装包已内嵌完整的 v3 离线资料库（53 款胶片专题、50 篇中文故事、22 个品牌、66 件包装档案、8,710 条原始目录）与原生暗房物理计时器。
 
-- **直接下载**：前往 [**Releases · v1.0.0**](https://github.com/Cinnamoonster/silver-manual/releases/latest) 下载 `SilverManual-1.0.0-arm64-v8a.apk`（约 35 MB，适用 Android 7.0+ / ARM64 设备，同页提供 `.sha256` 校验文件）。
-- **安装说明**：手机下载后直接打开安装即可；若需保留后续版本覆盖升级时的个人档案与照片，请定期在「设置 → 本地档案」导出 JSON 备份。
+- **直接下载**：前往 [**Releases · 最新版本**](https://github.com/Cinnamoonster/silver-manual/releases/latest) 下载 `SilverManual-1.0.1-arm64-v8a.apk`（约 35 MB，适用 Android 7.0+ / ARM64 设备，同页提供 `.sha256` 校验文件与独立离线数据包）。
+- **应用内在线更新**：打开 App「设置 → 检查 GitHub 更新与数据包」，可检测新版 Android 安装包，并支持**直接从 GitHub 下载最新 SQLite 资料数据包**（自动校验 SHA-256 与完整性后即时热切换，无需重装 APK，并支持一键恢复内置库）。
 
 ---
 
@@ -153,6 +153,7 @@ cd film-wiki-app
 npm run catalog:status                     # 查看当前生效版本与 assets/ 下所有候选库对比
 npm run catalog:check                      # 只检不切：完整性、安全净荷、旧 ID 兼容、证据链校验
 npm run catalog:sync -- --latest           # 校验通过后自动切换单点绑定并按需破缓存
+npm run catalog:publish -- --latest        # 一键发布独立离线数据包到 GitHub Releases（供 App 热更新）
 npm run catalog:sync -- --use v2           # 随时一键安全回退至 v2（保留用户记录库）
 ```
 

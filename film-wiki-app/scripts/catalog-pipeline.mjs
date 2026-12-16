@@ -11,8 +11,10 @@
  *   node scripts/catalog-pipeline.mjs check [--use v3 | --use assets/catalog-v4.db | --latest]
  *   node scripts/catalog-pipeline.mjs sync  [--use v3 | --use assets/catalog-v4.db | --latest] [--rev-hash]
  */
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
@@ -426,7 +428,15 @@ function printSummary(label, info, databaseName) {
 }
 
 function parseArgs(argv) {
-  const args = { command: 'status', useArg: '', latest: false, revHash: false, force: false }
+  const args = {
+    command: 'status',
+    useArg: '',
+    tag: '',
+    repo: 'Cinnamoonster/silver-manual',
+    latest: false,
+    revHash: false,
+    force: false,
+  }
   const rest = [...argv]
   if (rest[0] && !rest[0].startsWith('-')) args.command = rest.shift()
   for (let i = 0; i < rest.length; i++) {
@@ -436,6 +446,10 @@ function parseArgs(argv) {
     else if (a === '--force') args.force = true
     else if (a === '--use' && rest[i + 1]) args.useArg = rest[++i]
     else if (a.startsWith('--use=')) args.useArg = a.slice(6)
+    else if (a === '--tag' && rest[i + 1]) args.tag = rest[++i]
+    else if (a.startsWith('--tag=')) args.tag = a.slice(6)
+    else if (a === '--repo' && rest[i + 1]) args.repo = rest[++i]
+    else if (a.startsWith('--repo=')) args.repo = a.slice(7)
     else throw new Error(`Unknown option: ${a}`)
   }
   return args
@@ -510,7 +524,65 @@ function main() {
     return
   }
 
-  throw new Error(`Unknown command "${args.command}". Use status, check, or sync.`)
+  if (args.command === 'publish') {
+    const tag = args.tag || `data-v${info.version}-${info.sha256.slice(0, 8)}`
+    const manifest = writeActiveFiles(info, databaseName)
+    const stageDir = join(tmpdir(), `silver-catalog-publish-${Date.now()}`)
+    mkdirSync(stageDir, { recursive: true })
+    const dbFileName = basename(info.assetFile)
+    const stagedDb = join(stageDir, dbFileName)
+    const stagedManifest = join(stageDir, 'catalog-manifest.json')
+    copyFileSync(target.fullPath, stagedDb)
+    writeFileSync(stagedManifest, JSON.stringify(manifest, null, 2) + '\n', 'utf8')
+
+    let releaseExists = false
+    try {
+      execFileSync('gh', ['release', 'view', tag, '--repo', args.repo], { stdio: 'ignore' })
+      releaseExists = true
+    } catch {
+      releaseExists = false
+    }
+
+    if (releaseExists) {
+      execFileSync(
+        'gh',
+        ['release', 'upload', tag, stagedDb, stagedManifest, '--clobber', '--repo', args.repo],
+        { stdio: 'inherit' },
+      )
+      console.log(`\nUploaded data pack assets (${dbFileName}, catalog-manifest.json) to existing release ${tag}.`)
+    } else {
+      const notes = [
+        `## 银盐手册离线资料数据包 · ${tag}`,
+        '',
+        `- 版本：v${manifest.version}（SHA-256: \`${manifest.sha256.slice(0, 16)}…\`）`,
+        `- 内容：${manifest.counts.film} 胶片专题 · ${manifest.sections.story} 篇故事 · ${manifest.sections.brand} 个品牌 · ${manifest.sections.packaging} 件包装档案 · ${manifest.counts.raw} 条历史目录`,
+        `- 体积：${(manifest.bytes / (1024 * 1024)).toFixed(2)} MiB`,
+        '',
+        '在 App 内「设置 → 检查 GitHub 更新与数据包」即可一键校验并热切换，无需重装 APK。',
+      ].join('\n')
+      execFileSync(
+        'gh',
+        [
+          'release',
+          'create',
+          tag,
+          stagedDb,
+          stagedManifest,
+          '--repo',
+          args.repo,
+          '--title',
+          `资料数据包 ${tag}`,
+          '--notes',
+          notes,
+        ],
+        { stdio: 'inherit' },
+      )
+      console.log(`\nPublished new GitHub data pack release ${tag}.`)
+    }
+    return
+  }
+
+  throw new Error(`Unknown command "${args.command}". Use status, check, sync, or publish.`)
 }
 
 main()

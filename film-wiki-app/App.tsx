@@ -18,6 +18,11 @@ import { BookOpen, Archive, Film } from 'lucide-react-native'
 import { SQLiteProvider, useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite'
 import { Catalog, type Article } from './src/catalog'
 import { ACTIVE_CATALOG } from './src/catalog/active'
+import {
+  loadActiveCatalogSpec,
+  resetToBundledCatalog,
+  type ActiveCatalogSpec,
+} from './src/catalog/ota'
 import { Journal, type Review } from './src/storage'
 import { type Snapshot, type PlanDraft, type Recipe, type Roll, type RunPlan } from './src/domain'
 import { Library, short } from './src/ui/Library'
@@ -179,7 +184,15 @@ function readingPath(stack: Route[]): TrailStop[] {
   return path
 }
 
-function Mobile({ db }: { db: SQLiteDatabase }) {
+function Mobile({
+  db,
+  catalogSpec,
+  onCatalogChange,
+}: {
+  db: SQLiteDatabase
+  catalogSpec: ActiveCatalogSpec
+  onCatalogChange: (next: ActiveCatalogSpec) => void
+}) {
   const personal = useSQLiteContext()
   const { cancel: cancelTransition } = useSharedTransition()
   const j = useMemo(() => new Journal(personal), [personal])
@@ -426,7 +439,15 @@ function Mobile({ db }: { db: SQLiteDatabase }) {
           />
         )
       case 'settings':
-        return <Settings j={j} catalog={catalog} back={back} />
+        return (
+          <Settings
+            j={j}
+            catalog={catalog}
+            catalogSpec={catalogSpec}
+            onCatalogChange={onCatalogChange}
+            back={back}
+          />
+        )
       case 'archives':
         return <Archives journal={j} settings={settings} open={(session) => go({ page: 'record', session })} />
       case 'record':
@@ -537,19 +558,38 @@ class Failure extends React.Component<{ children: React.ReactNode }> {
     )
   }
 }
-function Data({ ready }: { ready: () => Promise<void> }) {
+function Data({
+  ready,
+  catalogSpec,
+  onCatalogChange,
+}: {
+  ready: () => Promise<void>
+  catalogSpec: ActiveCatalogSpec
+  onCatalogChange: (next: ActiveCatalogSpec) => void
+}) {
   const db = useSQLiteContext()
   return (
     <SQLiteProvider databaseName="silver-journal.db" onInit={ready}>
       <SharedTransitionProvider>
-        <Mobile db={db} />
+        <Mobile db={db} catalogSpec={catalogSpec} onCatalogChange={onCatalogChange} />
       </SharedTransitionProvider>
     </SQLiteProvider>
   )
 }
 export default function App() {
   const [loading, set] = useState(true)
+  const [catalogSpec, setCatalogSpec] = useState<ActiveCatalogSpec>(() => loadActiveCatalogSpec())
   const ready = React.useCallback(async () => set(false), [])
+  const switchCatalog = React.useCallback((next: ActiveCatalogSpec) => {
+    set(true)
+    setCatalogSpec(next)
+  }, [])
+  const handleCatalogError = React.useCallback(() => {
+    // If a downloaded OTA catalog ever fails to open, fall back safely to the bundled DB.
+    if (catalogSpec.source === 'ota') {
+      setCatalogSpec(resetToBundledCatalog())
+    }
+  }, [catalogSpec.source])
   return (
     <SafeAreaProvider>
       <Failure>
@@ -561,10 +601,16 @@ export default function App() {
             </View>
           )}
           <SQLiteProvider
-            databaseName={ACTIVE_CATALOG.databaseName}
-            assetSource={ACTIVE_CATALOG.assetSource}
+            key={catalogSpec.databaseName}
+            databaseName={catalogSpec.databaseName}
+            assetSource={catalogSpec.assetSource}
+            onError={handleCatalogError}
           >
-            <Data ready={ready} />
+            <Data
+              ready={ready}
+              catalogSpec={catalogSpec}
+              onCatalogChange={switchCatalog}
+            />
           </SQLiteProvider>
         </View>
       </Failure>

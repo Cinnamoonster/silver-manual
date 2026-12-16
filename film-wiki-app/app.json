@@ -2,7 +2,7 @@
   "expo": {
     "name": "银盐手册",
     "slug": "film-wiki",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "icon": "./assets/mark.png",
     "orientation": "default",
     "scheme": "filmwiki",

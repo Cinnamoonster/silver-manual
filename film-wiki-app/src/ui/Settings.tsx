@@ -1,10 +1,22 @@
 import React, { useState, useRef, useEffect } from 'react'
-import { Platform, View, Text } from 'react-native'
+import { Linking, Platform, View, Text } from 'react-native'
 import { File, Paths } from 'expo-file-system'
 import * as Sharing from 'expo-sharing'
+import appConfig from '../../app.json'
 import { type Journal } from '../storage'
 import { type Catalog } from '../catalog'
-import { CATALOG_MANIFEST } from '../catalog/active'
+import {
+  bundledCatalogSpec,
+  installDataPack,
+  resetToBundledCatalog,
+  type ActiveCatalogSpec,
+  type DownloadStage,
+} from '../catalog/ota'
+import {
+  checkGitHubUpdates,
+  GITHUB_RELEASES_WEB,
+  type UpdateCheckResult,
+} from '../catalog/updates'
 import { VoiceCheck, type VoiceMode } from '../runtime'
 import {
   DEFAULT_BUDGET,
@@ -53,7 +65,21 @@ async function exportJournal(j: Journal) {
     await Sharing.shareAsync(file.uri, { mimeType: 'application/json', UTI: 'public.json' })
   }
 }
-export function Settings({ j, catalog, back }: { j: Journal; catalog: Catalog; back: () => void }) {
+export function Settings({
+  j,
+  catalog,
+  catalogSpec = bundledCatalogSpec(),
+  onCatalogChange,
+  back,
+}: {
+  j: Journal
+  catalog: Catalog
+  catalogSpec?: ActiveCatalogSpec
+  onCatalogChange?: (next: ActiveCatalogSpec) => void
+  back: () => void
+}) {
+  const appVersion = appConfig.expo.version
+  const activeManifest = catalogSpec.manifest
   const [config, update] = useState(() => j.read('provider') ?? {})
   const [mode, voice] = useState<VoiceMode>(j.read('prefs')?.mode ?? 'companion')
   const p = config.profile
@@ -74,10 +100,64 @@ export function Settings({ j, catalog, back }: { j: Journal; catalog: Catalog; b
     [dirty, F] = useState(!p),
     [exp, EX] = useState(''),
     [importText, setImportText] = useState(''),
-    [importMsg, setImportMsg] = useState('')
+    [importMsg, setImportMsg] = useState(''),
+    [checkingUpdates, setCheckingUpdates] = useState(false),
+    [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null),
+    [updateErr, setUpdateErr] = useState(''),
+    [downloadStage, setDownloadStage] = useState<DownloadStage | null>(null),
+    [otaMsg, setOtaMsg] = useState('')
   const abort = useRef<AbortController | null>(null)
+  const updateAbort = useRef<AbortController | null>(null)
   const fileInput = useRef<HTMLInputElement | null>(null)
-  useEffect(() => () => abort.current?.abort(), [])
+  useEffect(
+    () => () => {
+      abort.current?.abort()
+      updateAbort.current?.abort()
+    },
+    [],
+  )
+  async function handleCheckUpdates() {
+    if (checkingUpdates || downloadStage) return
+    const ctrl = (updateAbort.current = new AbortController())
+    setCheckingUpdates(true)
+    setUpdateErr('')
+    setOtaMsg('')
+    try {
+      const res = await checkGitHubUpdates({
+        currentAppVersion: appVersion,
+        currentManifest: activeManifest,
+        signal: ctrl.signal,
+      })
+      if (!ctrl.signal.aborted) setUpdateResult(res)
+    } catch (e) {
+      if (!ctrl.signal.aborted) {
+        setUpdateErr(e instanceof Error ? e.message : '检查更新失败，请确认网络可用')
+      }
+    } finally {
+      setCheckingUpdates(false)
+      updateAbort.current = null
+    }
+  }
+  async function handleInstallDataPack() {
+    const pack = updateResult?.dataPack
+    if (!pack || downloadStage) return
+    setUpdateErr('')
+    setOtaMsg('')
+    try {
+      const next = await installDataPack(pack, setDownloadStage)
+      setOtaMsg(`数据包 ${pack.releaseTag} 已校验并切换生效。`)
+      onCatalogChange?.(next)
+    } catch (e) {
+      setUpdateErr(e instanceof Error ? e.message : '数据包下载或校验失败')
+    } finally {
+      setDownloadStage(null)
+    }
+  }
+  function handleResetCatalog() {
+    const bundled = resetToBundledCatalog()
+    setOtaMsg('已恢复应用内置资料库。')
+    onCatalogChange?.(bundled)
+  }
   function runImport(raw: string) {
     try {
       const { imported, skipped } = j.importData(raw)
@@ -310,18 +390,106 @@ export function Settings({ j, catalog, back }: { j: Journal; catalog: Catalog; b
           </Fold>
         </>
       )}
+      <H>应用更新与资料数据包</H>
+      <Body muted>
+        当前应用 v{appVersion} ·{' '}
+        {catalogSpec.source === 'ota'
+          ? `已下载数据包 v${activeManifest.version}${catalogSpec.releaseTag ? ' (' + catalogSpec.releaseTag + ')' : ''}`
+          : `内置资料库 v${activeManifest.version}`}
+        （{activeManifest.counts.film} 胶片专题 · {activeManifest.sections.story} 篇故事 ·{' '}
+        {activeManifest.sections.packaging} 件包装档案）
+      </Body>
+      <Btn
+        muted
+        disabled={checkingUpdates || !!downloadStage}
+        label={checkingUpdates ? '正在检查 GitHub 更新…' : '检查 GitHub 更新与数据包'}
+        action={() => {
+          void handleCheckUpdates()
+        }}
+      />
+      {!!updateErr && <Body css={{ color: C.accent }}>{updateErr}</Body>}
+      {!!otaMsg && <Body css={{ color: C.green }}>{otaMsg}</Body>}
+      {downloadStage && (
+        <View testID="settings-ota-progress" style={s.box}>
+          <Body>
+            {downloadStage.stage === 'downloading'
+              ? `正在下载数据包… ${Math.min(
+                  100,
+                  Math.round((downloadStage.received / Math.max(1, downloadStage.total)) * 100),
+                )}%`
+              : downloadStage.stage === 'verifying'
+                ? '正在校验 SHA-256 与 SQLite 文件头…'
+                : '正在切换离线资料库…'}
+          </Body>
+        </View>
+      )}
+      {updateResult && (
+        <View testID="settings-update-result" style={[s.box, { gap: 10 }]}>
+          <View style={{ gap: 4 }}>
+            <Text style={[s.body, { fontWeight: '700' }]}>
+              {updateResult.app?.hasUpdate
+                ? `发现新版应用 · v${updateResult.app.version}`
+                : `应用已是最新版（v${appVersion}）`}
+            </Text>
+            {updateResult.app?.hasUpdate && updateResult.app.apkUrl && (
+              <>
+                <Body muted>
+                  {updateResult.app.apkName}（
+                  {(updateResult.app.apkBytes / (1024 * 1024)).toFixed(1)} MiB）
+                </Body>
+                <Btn
+                  label="下载新版 Android APK"
+                  action={() => {
+                    void Linking.openURL(updateResult.app!.apkUrl!)
+                  }}
+                />
+              </>
+            )}
+          </View>
+          <View style={[s.divider, { paddingTop: 10, gap: 6 }]}>
+            <Text style={[s.body, { fontWeight: '700' }]}>
+              {!updateResult.dataPack
+                ? '尚未发布独立资料数据包'
+                : updateResult.dataPack.hasUpdate
+                  ? `发现新版资料数据包 · ${updateResult.dataPack.releaseTag}`
+                  : `离线资料库已是最新（${updateResult.dataPack.releaseTag}）`}
+            </Text>
+            {updateResult.dataPack && <Body muted>{updateResult.dataPack.summary}</Body>}
+            {updateResult.dataPack?.hasUpdate &&
+              (Platform.OS === 'web' ? (
+                <Link title="前往 GitHub 下载数据包" url={updateResult.dataPack.htmlUrl} />
+              ) : (
+                <Btn
+                  disabled={!!downloadStage}
+                  label="下载并切换最新数据包"
+                  action={() => {
+                    void handleInstallDataPack()
+                  }}
+                />
+              ))}
+          </View>
+          <Link title="查看全部 GitHub 发布记录" url={GITHUB_RELEASES_WEB} />
+        </View>
+      )}
+      {catalogSpec.source === 'ota' && (
+        <Fold title="恢复内置资料库">
+          <Body muted>移除已下载的数据包，回退至安装包自带的离线资料库。个人记录不受影响。</Body>
+          <Btn muted disabled={!!downloadStage} label="恢复内置资料库" action={handleResetCatalog} />
+        </Fold>
+      )}
       <Fold title="资料版本与署名">
         <View testID="settings-catalog-manifest" style={[s.box, { gap: 6 }]}>
           <Text style={[s.body, { fontWeight: '700' }]}>
-            离线资料库 · v{CATALOG_MANIFEST.version}
+            离线资料库 · v{activeManifest.version}
+            {catalogSpec.source === 'ota' ? '（已更新数据包）' : '（内置）'}
           </Text>
           <Body muted>
-            收录 {CATALOG_MANIFEST.counts.film} 款胶片专题、{CATALOG_MANIFEST.sections.story} 篇故事、
-            {CATALOG_MANIFEST.sections.brand} 个品牌、{CATALOG_MANIFEST.sections.packaging} 件包装档案与{' '}
-            {CATALOG_MANIFEST.counts.raw} 条历史目录
+            收录 {activeManifest.counts.film} 款胶片专题、{activeManifest.sections.story} 篇故事、
+            {activeManifest.sections.brand} 个品牌、{activeManifest.sections.packaging} 件包装档案与{' '}
+            {activeManifest.counts.raw} 条历史目录
           </Body>
           <Text style={[s.meta, { letterSpacing: 0 }]}>
-            {CATALOG_MANIFEST.databaseName} · {(CATALOG_MANIFEST.bytes / (1024 * 1024)).toFixed(2)} MiB
+            {catalogSpec.databaseName} · {(activeManifest.bytes / (1024 * 1024)).toFixed(2)} MiB
           </Text>
         </View>
         <Body>{catalog.attribution().replace(/^#+ /gm, '')}</Body>

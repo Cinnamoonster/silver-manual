@@ -25,7 +25,10 @@ npm run catalog:sync -- --use assets/catalog-v4.db
 # 5) 一键安全回退到 v2（保留用户 silver-journal.db 与历史收藏）
 npm run catalog:sync -- --use v2
 
-# 6) 跑通全量类型检查 + 单元测试 + 管线契约回归
+# 6) 直接发布离线数据包到 GitHub Releases（用户可在 App 内一键热更新，无需重装 APK）
+npm run catalog:publish -- --latest --tag data-v3.2
+
+# 7) 跑通全量类型检查 + 单元测试 + 管线契约回归
 npm run verify
 ```
 
