@@ -5,6 +5,8 @@ cd "$(dirname "$0")/.."
 export NODE_ENV=production
 tools="${ANDROID_HOME:?Set ANDROID_HOME to your Android SDK}/build-tools/36.0.0"
 if [[ ! -x android/gradlew ]]; then npm run native -- --platform android; fi
+# Clear previously generated raw JS assets so switching catalog DB versions never bundles stale DBs.
+rm -rf android/app/build/generated/res/react/release/raw android/app/build/intermediates/packaged_res/release/packageReleaseResources/raw
 (cd android && "${GRADLE_CMD:-./gradlew}" :app:assembleRelease -PreactNativeArchitectures=arm64-v8a "$@")
 
 # The Expo template signs with a shared debug certificate. Replace it with a

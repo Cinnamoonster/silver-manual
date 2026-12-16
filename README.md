@@ -9,6 +9,9 @@
 *An offline-first film photography encyclopedia, tactile darkroom shelf, and physical development workbench built with React Native, TypeScript, Expo SDK 56, and SQLite.*
 
 <p>
+  <a href="https://github.com/Cinnamoonster/silver-manual/releases/latest">
+    <img src="https://img.shields.io/badge/Android%20APK-v1.0.0%20arm64--v8a-1b7c4d?style=flat-square&logo=android&logoColor=white" alt="Download Android APK" />
+  </a>
   <img src="https://img.shields.io/badge/React%20Native-0.85-1b2620?style=flat-square" alt="React Native" />
   <img src="https://img.shields.io/badge/Expo%20SDK-56-2c4a3e?style=flat-square" alt="Expo SDK 56" />
   <img src="https://img.shields.io/badge/Offline-SQLite-467359?style=flat-square" alt="Offline SQLite" />
@@ -17,9 +20,18 @@
   <img src="https://img.shields.io/badge/Stories-50%20Essays-8c5500?style=flat-square" alt="50 Stories" />
 </p>
 
-[界面预览](#-界面预览) · [核心特性](#-核心特性) · [离线资料库](#-离线资料库概览) · [快速运行](#-快速运行) · [内容更新管线](#-资料库内容更新管线) · [数据来源与引用](#-数据来源引用与开源署名)
+[下载 Android APK](#-下载安装android) · [界面预览](#-界面预览) · [核心特性](#-核心特性) · [离线资料库](#-离线资料库概览) · [快速运行](#-快速运行) · [内容更新管线](#-资料库内容更新管线) · [数据来源与引用](#-数据来源引用与开源署名)
 
 </div>
+
+---
+
+## 📦 下载安装（Android）
+
+> **无需联网、开箱即用**：安装包已内嵌完整的 v3 离线资料库（53 款胶片专题、50 篇中文故事、22 个品牌、66 件包装档案、8,710 条原始目录）与原生暗房物理计时器。
+
+- **直接下载**：前往 [**Releases · v1.0.0**](https://github.com/Cinnamoonster/silver-manual/releases/latest) 下载 `SilverManual-1.0.0-arm64-v8a.apk`（约 35 MB，适用 Android 7.0+ / ARM64 设备，同页提供 `.sha256` 校验文件）。
+- **安装说明**：手机下载后直接打开安装即可；若需保留后续版本覆盖升级时的个人档案与照片，请定期在「设置 → 本地档案」导出 JSON 备份。
 
 ---
 
