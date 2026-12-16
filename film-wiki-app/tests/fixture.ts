@@ -1,0 +1,76 @@
+import type { Snapshot } from '../src/domain'
+export function exampleSnapshot(): Snapshot {
+  return {
+    id: 'input',
+    rolls: [
+      {
+        id: 'roll',
+        name: '空罐',
+        format: '120',
+        articleId: 'F001',
+        version: 1,
+        photo: '',
+        fields: {},
+        updated: 'today',
+      },
+    ],
+    goal: { process: '模拟', priority: '测试', color: '未知', polarity: '未知' },
+    chemicals: [
+      {
+        id: 'batch',
+        name: '模拟',
+        lot: 'test',
+        dilution: '无',
+        prepared: '',
+        opened: '',
+        history: '',
+        volume_ml: 2,
+      },
+    ],
+    equipment: {
+      id: 'equipment',
+      name: '空罐',
+      method: '模拟',
+      minimum_ml: 1,
+      capacity_ml: 3,
+      control: '无',
+    },
+    assertions: [],
+    recipes: [
+      {
+        id: 'recipe',
+        mode: 'experimental',
+        title: '仅测试',
+        author: 'test',
+        created_at: 'today',
+        version: 1,
+        parent: null,
+        goal: '模拟',
+        polarity: '未知',
+        color: '未知',
+        material: '空罐',
+        method: '模拟',
+        coverage: '仅测试',
+        process: '',
+        provenance: '模拟',
+        steps: [
+          {
+            step_id: 'first',
+            name: '模拟',
+            bath: '模拟',
+            duration_s: 12,
+            temperature_c: 1,
+            temperature_point: '模拟',
+            start: 'fill_start',
+            end: 'drain_end',
+            completion: '模拟排出完成',
+            agitation: '无',
+            light: '无',
+            check: '无',
+            cues: [],
+          },
+        ],
+      },
+    ],
+  }
+}

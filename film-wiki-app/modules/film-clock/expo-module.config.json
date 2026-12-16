@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["FilmClockModule"] },
+  "android": { "modules": ["expo.modules.filmclock.FilmClockModule"] }
+}

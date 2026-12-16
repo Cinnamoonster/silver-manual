@@ -1,0 +1,5 @@
+{
+ "extends":"expo/tsconfig.base",
+ "compilerOptions":{"strict":true,"types":["node","react"],"noEmit":true,"resolveJsonModule":true},
+ "include":["index.ts","App.tsx","src/**/*.ts","src/**/*.tsx","tests/**/*.ts","modules/**/*.ts"]
+}

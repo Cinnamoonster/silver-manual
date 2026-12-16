@@ -1,0 +1,34 @@
+# Third-Party Data Attributions & License Notice
+
+This repository separates **application source code** from **bundled read-only reference catalog data**:
+
+## 1. Application Source Code — MIT License
+All application source code, UI components, native modules (`film-wiki-app/modules/film-clock`), pipeline scripts, and automated tests are licensed under the **MIT License** (see `LICENSE`).
+
+## 2. Bundled Offline Film Catalog — CC BY-SA 4.0
+The bundled read-only SQLite catalog files (`film-wiki-app/assets/catalog.db`, `film-wiki-app/assets/catalog-v3.db`) and derived catalog entries are licensed under **Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)**:
+https://creativecommons.org/licenses/by-sa/4.0/
+
+### Primary Upstream Sources
+
+1. **The Big Film Database / Open-source-film-database**
+   - Copyright © 2018 Dxdatabase
+   - Source: https://github.com/dxdatabase/Open-source-film-database
+   - Snapshot: `film_database.csv` at commit `0b8c630e8b4ae318f8d78e41413aa154b0493198` (SHA-256: `f750358a501b7dfd80ed3dffe7ed03d140b116df4fb5206de1faa7d763e80154`)
+   - License: CC BY-SA 4.0
+   - Modifications made: Preserved all 8,710 original rows and 12 raw columns, added Chinese search indices, duplicate pointers, structured source locators, edition errata, reversal study summaries, historical stories, and typed bidirectional links.
+
+2. **Film Packaging Archive (FPA)**
+   - Author: dekuNukem & contributors
+   - Source: https://github.com/dekuNukem/Film-Packaging
+   - Snapshot: `film_packaging/database.csv` at commit `a1bc0a518350e336d94fc4cc9b8cf5f18884a3a7`
+   - Scope: Metadata and text exhibit labels only (item UUID, brand, format, contributor, expiry note). No scanned packaging photographs are bundled or redistributed.
+
+3. **Manufacturer Datasheets & Public Archives**
+   - Technical bulletins and historical catalogs from Kodak Professional / Kodak Alaris, ILFORD Photo / HARMAN, Fujifilm, Foma Bohemia, ORWO / Filmotec, Polaroid, Lucky (乐凯), Era (公元), Shanghai (上海), Baoding / Daidaihong (保定代代红), and public archival publications.
+   - Scope: Bibliographic metadata, page locators, external URLs, SHA-256 checksums, and Chinese factual summaries only. Original PDFs and copyrighted scans are NOT bundled or redistributed in this repository.
+   - Full source index & checksums: `film-wiki-app/docs/SOURCES.md`.
+
+## 3. Safety & Trademark Disclaimer
+- All catalog articles, process cards, observations, and stories are strictly **read-only reference materials** (`machine_executable = 0`) and never generate executable chemical formulas or safety instructions.
+- All product names, film designations, and trademarks belong to their respective owners and are used solely for historical and technical identification.

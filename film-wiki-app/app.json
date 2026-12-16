@@ -1,0 +1,53 @@
+{
+  "expo": {
+    "name": "银盐手册",
+    "slug": "film-wiki",
+    "version": "1.0.0",
+    "icon": "./assets/mark.png",
+    "orientation": "default",
+    "scheme": "filmwiki",
+    "ios": {
+      "bundleIdentifier": "studio.filmwiki.mobile",
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "仅访问您指定的局域网模型。",
+        "NSAppTransportSecurity": { "NSAllowsLocalNetworking": true }
+      }
+    },
+    "android": {
+      "package": "studio.filmwiki.mobile",
+      "versionCode": 1,
+      "allowBackup": false,
+      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/mark-white.png",
+        "monochromeImage": "./assets/mark-white.png",
+        "backgroundColor": "#e34820"
+      }
+    },
+    "plugins": [
+      "expo-sqlite",
+      "expo-secure-store",
+      ["expo-splash-screen", { "image": "./assets/mark.png", "imageWidth": 72, "backgroundColor": "#faf9f6" }],
+      ["expo-notifications", { "icon": "./assets/mark-white.png", "color": "#e34820" }],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "选取包装照片或扫描样片，保存在本机。",
+          "microphonePermission": "按键说出冲洗指令。",
+          "cameraPermission": false
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "按键说出冲洗指令。",
+          "speechRecognitionPermission": "在本机识别简短的操作口令。"
+        }
+      ],
+      [
+        "expo-build-properties",
+        { "android": { "networkInspector": false }, "ios": { "networkInspector": false } }
+      ]
+    ]
+  }
+}

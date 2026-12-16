@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>胶片包装档案 · 本地研究库</title>
+  <style>
+    *{box-sizing:border-box}
+    :root{--paper:#f6f5ef;--ink:#20241f;--dim:#64675e;--edge:#d8d8cd;--red:#ac3920;--forest:#255743;--mono:ui-monospace,"SFMono-Regular",Menlo,monospace}
+    body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+    button,input,select{font:inherit;color:inherit;min-width:0}
+    button,select,a{cursor:pointer}
+    button{background:none;border:0;padding:0;text-align:inherit}
+    :focus-visible{outline:3px solid var(--red);outline-offset:2px}
+    button:disabled{opacity:.4;cursor:default}
+    a{color:var(--forest);text-underline-offset:3px;overflow-wrap:anywhere}
+    h1,h2,h3,p,figure{margin:0}
+    h1{font:700 clamp(25px,3vw,38px)/1.3 "Songti SC","STSong",serif;letter-spacing:.035em}
+    h2{font-size:24px;line-height:1.3;letter-spacing:-.02em}
+    h3{font-size:15px;margin:21px 0 9px}
+    small,.dim{color:var(--dim);font-size:13px}
+    .mono{font:12px/1.6 var(--mono);font-variant-numeric:tabular-nums}
+    .line{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .wrap{max-width:1480px;padding:0 clamp(16px,4vw,64px);margin:auto}
+    header{padding:35px 0 27px}
+    .emblem{width:40px;height:46px;display:grid;place-items:center;background:var(--red);border-radius:3px;transform:rotate(-6deg);position:relative}
+    .emblem:before,.emblem:after{content:"";position:absolute;top:4px;bottom:4px;width:4px;background:repeating-linear-gradient(0deg,var(--paper) 0 4px,transparent 4px 7px)}
+    .emblem:before{left:4px}.emblem:after{right:4px}
+    .emblem i{width:15px;height:30px;border:2px solid var(--paper);border-radius:1px;box-shadow:inset 0 11px var(--red),inset 0 13px var(--paper)}
+    .stamp{color:var(--dim);text-align:right;line-height:1.75;font-size:13px}
+    .stamp b{color:var(--forest);font-weight:600}
+    #tabs{display:flex;gap:clamp(18px,3vw,44px);box-shadow:inset 0 -1px var(--edge)}
+    #tabs button{color:var(--dim);padding:9px 0 13px;border-bottom:3px solid transparent;font-weight:500}
+    #tabs button[aria-pressed=true]{color:var(--ink);border-color:var(--red);font-weight:700}
+    #tabs span{margin-left:8px;color:var(--dim)}
+    #controls{display:grid;grid-template-columns:minmax(220px,1fr) repeat(3,minmax(128px,16%));gap:10px;margin:23px 0 15px}
+    #controls.marks{grid-template-columns:1fr 200px}
+    #controls.rows{grid-template-columns:1fr 180px 200px}
+    .search,select,.outline{border:1px solid #c7c9bf;background:#fffefa;border-radius:6px}
+    select{padding:0 9px;height:46px}
+    .search{display:flex;align-items:center;gap:11px;padding:0 15px;height:46px}
+    .search:focus-within{border-color:var(--forest);box-shadow:0 0 0 2px #25574320}
+    .lens{width:15px;height:15px;border:2px solid var(--dim);border-radius:50%;position:relative;flex-shrink:0}
+    .lens:after{content:"";position:absolute;width:7px;height:2px;background:var(--dim);top:11px;left:9px;transform:rotate(45deg)}
+    input{background:none;border:none;outline:none!important;width:100%}
+    .summary{margin:0 0 16px;flex-wrap:wrap;font-size:13px;gap:6px}
+    #reset{color:var(--red);margin-left:12px}
+    .pager{display:flex;align-items:center;gap:10px}
+    .outline{padding:6px 12px;font-size:13px;font-weight:500}
+    .outline:enabled:hover,.outline[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+    #grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}
+    #grid.rows{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+    .card{display:flex;flex-direction:column;overflow:hidden;background:#fffefa;border:1px solid #dfdfd5;border-radius:8px;text-align:left;transition:box-shadow .16s,border-color .16s}
+    .card:hover,.related:hover{border-color:#9a9c91;box-shadow:0 4px 14px #27271b12}
+    .art{display:grid;place-items:center;width:100%;aspect-ratio:1.48;background:white;padding:14px;position:relative;border-bottom:1px solid #ebece3}
+    .art img{position:absolute;width:calc(100% - 28px);height:calc(100% - 28px);object-fit:contain}
+    .marks .art img{width:60%;height:58%}
+    .marks .pending img{width:88%;height:86%}
+    .pending small{position:absolute;bottom:0;left:0;padding:3px 8px;background:var(--ink);color:white;font-size:11px}
+    .emptyPic{background:repeating-linear-gradient(-45deg,#eaece5 0 1px,#f2f3ee 1px 7px);color:#5a6155;font-size:12px}
+    .dark{background:#313937}
+    .caption{padding:14px 16px;width:100%;display:flex;flex-direction:column;gap:6px;flex:1}
+    .caption b{line-height:1.35;font-size:17px;overflow-wrap:anywhere}
+    .caption .line:last-child{margin-top:auto;gap:6px}
+    .kicker{font-size:12px;font-weight:650;color:var(--red);letter-spacing:.06em;text-transform:uppercase}
+    .checked{color:var(--forest);font-size:12px;font-weight:600}
+    .rows .card{flex-direction:row;align-items:center;padding:12px;gap:14px}
+    .rows .caption{min-width:0;padding:0;gap:4px;overflow-wrap:anywhere}
+    .rows b{font-size:14px}
+    .rows .caption b{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+    .tiny,.emptyPic{width:90px;height:64px;object-fit:contain;flex-shrink:0}
+    .emptyPic{display:grid;place-items:center}
+    #bottom{justify-content:center;margin:28px auto}
+    #empty{text-align:center;padding:60px 10px}
+    footer{border-top:1px solid var(--edge);padding:20px 0 38px;font-size:12px;color:var(--dim)}
+    dialog{border:0;border-radius:12px;color:var(--ink);background:var(--paper);padding:0;width:min(1070px,94vw);max-width:100%;max-height:93dvh;overflow:auto}
+    body:has(dialog[open]){overflow:hidden}
+    dialog::backdrop{background:#18221dd1}
+    dialog .bar{position:sticky;z-index:1;top:0;padding:12px 20px;border-bottom:1px solid var(--edge);background:var(--paper)}
+    .detail{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start;gap:26px;padding:24px;overflow-wrap:anywhere}
+    .viewer{position:sticky;top:74px}
+    .stage{background:white;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;min-height:220px;border-radius:6px;overflow:hidden}
+    .stage.dark{background:#313937}
+    .stage>a>img{display:block;max-width:100%;max-height:52dvh;object-fit:contain}
+    .stage>a{max-width:100%}
+    .stage .logo{width:240px;max-width:65vw;height:180px;padding:26px;object-fit:contain}
+    .shot{position:relative;max-width:100%;display:block}
+    .shot img{display:block;width:100%;height:auto}
+    .position{position:absolute;outline:3px solid #ff4419;box-shadow:0 0 0 9999px #15170952;pointer-events:none}
+    .tools{margin:10px 0;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px}
+    .thumbs{display:flex;gap:8px;overflow:auto;padding:3px}
+    .thumbs button{padding:5px 8px;background:white;border:1px solid var(--edge);border-radius:5px;text-align:center;font-size:12px}
+    .thumbs button[aria-pressed=true]{border-color:var(--red);color:var(--red)}
+    .thumbs img{width:70px;height:52px;object-fit:contain;display:block;margin-bottom:3px}
+    .detail p{font-size:14px;margin-top:8px}
+    .facts{display:grid;grid-template-columns:auto 1fr;gap:7px 16px;font-size:14px;margin:16px 0}
+    dt{color:var(--dim)}dd{margin:0;min-width:0}
+    .notice{background:#f6e7d8;color:#74381c;padding:12px 14px;border-radius:4px}
+    .related{width:100%;background:white;border:1px solid var(--edge);border-radius:6px;padding:8px;display:flex;gap:12px;align-items:center;margin-bottom:6px;font-size:14px}
+    .related b{display:block}
+    .related small{font-size:12px}
+    .source{display:block;overflow-wrap:anywhere;font-size:12px;color:var(--dim);margin-top:10px;user-select:text}
+    @media(max-width:1120px){
+      #grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+      #grid.rows{grid-template-columns:repeat(2,minmax(0,1fr))}
+    }
+    @media(max-width:820px){
+      #controls,#controls.rows,#controls.marks{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+      #controls.rows{grid-template-columns:repeat(2,minmax(0,1fr))}
+      #controls.marks .search{grid-column:span 2}
+      .search{grid-column:1/-1}
+      #grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+      .detail{grid-template-columns:minmax(0,1fr);padding:16px;gap:20px}
+      .viewer{position:static}
+    }
+    @media(max-width:600px){
+      header{padding:22px 0 16px}
+      .stamp{font-size:12px}.stamp span{display:none}
+      .emblem{width:32px;height:38px}
+      #controls{margin:14px 0 10px}
+      #controls.marks{grid-template-columns:minmax(0,1fr) 120px}
+      #controls.marks .search{grid-column:span 1}
+      select{font-size:13px;padding:0 3px;height:42px}
+      .search{height:42px;padding:0 9px}input{font-size:16px}
+      #tabs{justify-content:space-between;gap:3px;font-size:14px}
+      #tabs span{margin-left:4px;font-size:11px}
+      #grid{gap:10px}#grid.rows{grid-template-columns:1fr}
+      .caption{padding:10px;gap:4px}.caption b{font-size:15px}
+      .caption .line{flex-wrap:wrap;gap:2px}
+      .caption .mono,.caption small,.kicker,.checked{font-size:11px}
+      .art{aspect-ratio:1.05}.art img{width:calc(100% - 14px);height:calc(100% - 14px)}
+      .summary{font-size:12px}.summary .pager{display:none}
+      dialog{width:100vw;max-height:97dvh}
+      dialog .bar{padding:9px 14px}
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="line">
+      <div class="line"><span class="emblem" aria-hidden="true"><i></i></span><h1>胶片包装档案</h1></div>
+      <div class="stamp"><b>● 本地研究库</b><br><span class="mono">2026.12.16</span></div>
+    </header>
+    <nav id="tabs" aria-label="资料分类"></nav>
+    <div id="controls">
+      <label class="search"><i class="lens" aria-hidden="true"></i><input id="q" aria-label="搜索" type="search" autocomplete="off" maxlength="160"></label>
+      <select id="brand" aria-label="品牌"></select>
+      <select id="format" aria-label="规格"></select>
+      <select id="filter" aria-label="筛选范围"></select>
+    </div>
+    <div class="summary line">
+      <div><span id="count" aria-live="polite"></span><button id="reset">清空筛选</button></div>
+      <div id="top" class="pager"></div>
+    </div>
+    <section id="grid" aria-label="查询结果"></section>
+    <p id="empty" hidden>没找到符合条件的记录。可以清空筛选，或换用品牌、型号中的一部分。</p>
+    <div id="bottom" class="pager"></div>
+    <footer>本机研究专用 · 扫描来自 Film Packaging Archive，贡献者见每张图。目录来自 Dxdatabase © 2018，按 CC BY-SA 4.0 标注。图像和商标另行管理。</footer>
+  </main>
+  <dialog id="modal" aria-labelledby="subject">
+    <div class="bar line"><button id="back" class="outline">← 返回</button><small id="section"></small><button id="close" class="outline" autofocus>关闭 ×</button></div>
+    <div id="body" class="detail"></div>
+  </dialog>
+  <script id="payload" type="application/json">__ARCHIVE_DATA__</script>
+  <script>
+    'use strict'
+    const $ = id => document.getElementById(id)
+    const {brands,packs,catalog,scans,links} = JSON.parse($('payload').textContent)
+    const kinds = {film_box_outside:'盒外',film_box_inside:'盒内',film_box_leaflet:'说明书',film_box_processing_envelope:'冲洗信封',film_cartridge:'片盒'}
+    const roles = {brand:'品牌标识',seasonal:'节日版',organization:'仅企业参照',pending:'独立标识待补'}
+    const dark = new Set(['orwo','foma','rollei','bergger'])
+    const byId = new Map([...brands,...packs,...catalog].map(x=>[x.id,x]))
+    const shared = new Map()
+    const num = n => n.toLocaleString('en-US')
+    const labels = {
+      '35mm':'135 / 35 mm','Instant Integral Film':'一体式即显片','Instant Pack Film':'撕拉片',
+      'Instant Roll Film':'卷装即显片','Disc Film':'碟片胶卷','Disposable Camera':'一次性相机',
+      'Single Pack':'单包装','Bulk Roll':'大盘装','Refill':'补充装',
+      exp:'张',sheets:'片',ft:'英尺',m:'米',BW:'黑白',Instant:'即时成像',Unknown:'未知'
+    }
+    const label = x => labels[x] || x.replace(/^Multi-Pack-(\d+)$/,'$1 包组合装')
+    const fmt = p => p.printed_format || label(p.format)
+    const code = p => '#' + String(p.source_index).padStart(5,'0')
+    const name = p => p.label || p.product
+    const norm = x => String(x).normalize('NFKC').toLowerCase().replace(/[\s‐‑–—._/：:-]+/g,'')
+    const fields = (...xs) => xs.filter(x=>x!=null).map(norm).join('|')
+    const el = (tag, cls='', text) => {
+      const n = document.createElement(tag)
+      if (cls) n.className = cls
+      if (text!=null) n.textContent = text
+      return n
+    }
+    function button(text, click, cls='outline') {
+      const b = el('button', cls, text)
+      b.onclick = click
+      return b
+    }
+    function line(...nodes) {
+      const n = el('div','line')
+      n.append(...nodes)
+      return n
+    }
+    const local = path => path.split('/').map(encodeURIComponent).join('/')
+    function image(path,alt,cls='') {
+      const pic = el('img',cls)
+      pic.alt = alt
+      pic.loading = 'lazy'
+      pic.src = local(path)
+      return pic
+    }
+    function file(path,label) {
+      const a = el('a')
+      a.href = local(path)
+      a.target = '_blank'
+      a.rel = 'noopener noreferrer'
+      a.append(label)
+      return a
+    }
+    function thumb(r) {
+      return r.thumbnail ? image(r.thumbnail,r.raw.Pic,'tiny') :
+        el('span','emptyPic',r.hold?'暂停配图':'未附图')
+    }
+    for (const b of brands) {
+      b.sets = []
+      b.search = fields(b.name,b.aliases)
+    }
+    for (const p of packs) {
+      p.sheets = []
+      p.related = []
+      byId.get(p.brand_id).sets.push(p)
+    }
+    for (const s of scans) byId.get(s.specimen_id).sheets.push(s)
+    for (const r of catalog) {
+      r.related = []
+      if (r.raw.Pic) {
+        if (!shared.has(r.raw.Pic)) shared.set(r.raw.Pic,[])
+        shared.get(r.raw.Pic).push(r)
+      }
+      r.titleKey = fields(r.raw.Name,byId.get(r.brand_hint)?.search)
+      r.search = fields(r.titleKey,r.source_line,'L'+r.source_line,'DX'+r.raw['DX full'],...Object.values(r.raw))
+    }
+    for (const link of links) {
+      const p = byId.get(link.scan_uuid), r = byId.get(link.entry_id)
+      p.related.push([r,link.relation])
+      r.related.push([p,link.relation])
+    }
+    for (const p of packs) {
+      p.search = fields(byId.get(p.brand_id).search,p.product,p.label,p.printed_format,
+        p.format,label(p.format),p.iso,'iso'+p.iso,p.process,label(p.process),p.expiry_raw,code(p),
+        label(p.subtype),p.mark_text,p.observation,p.keywords,...p.sheets.flatMap(s=>[s.author,s.notes,kinds[s.kind]]))
+    }
+    const options = {
+      packs: {name:'包装实物',data:packs,placeholder:'搜索品牌、型号、盒上文字或扫描编号',filters:{
+        all:['全部包装'],reviewed:['已核盒标',p=>p.reviewed_scan],pair:['含内外侧',p=>p.insides && p.outsides],
+        full:['含高清原图',p=>p.originals],leaflet:['含说明书',p=>p.sheets.some(s=>s.kind==='film_box_leaflet')],
+        missing:['未核盒标',p=>!p.reviewed_scan]}},
+      marks: {name:'品牌标识',data:brands,placeholder:'中英文品牌名',filters:{
+        all:['全部类型'],...Object.fromEntries(Object.entries(roles).map(([k,v])=>[k,[v,b=>b.mark_kind===k]]))}},
+      rows: {name:'原始目录',data:catalog,placeholder:'搜索名称、DX 编码、文件名或行号',filters:{
+        all:['全部记录'],visible:['可看小图',r=>r.thumbnail],held:['暂停配图',r=>r.hold],none:['未填图片',r=>!r.raw.Pic],
+        compared:['有实物对照',r=>r.related.length],shared:['多行共用图',r=>shared.get(r.raw.Pic)?.length>1]}}
+    }
+    const tabs = {}, size = 24
+    let mode, page, hits
+    const q=$('q'), brand=$('brand'), format=$('format'), filter=$('filter'), grid=$('grid')
+    for (const [id,t] of Object.entries(options)) {
+      const tab = tabs[id] = button(t.name,()=>switchTab(id),'')
+      tab.append(el('span','mono',num(t.data.length)))
+      $('tabs').append(tab)
+    }
+    function selectValues(input,values) {
+      input.replaceChildren(...values.map(([id,title])=>new Option(title,id)))
+    }
+    selectValues(brand,[['','全部品牌'],...brands.map(b=>[b.id,b.name])])
+    const formats = [...new Set(packs.map(p=>p.format))]
+    selectValues(format,[['','全部规格'],...formats.map(f=>[f,label(f)])])
+    function switchTab(id,b='',state='all') {
+      mode=id
+      const t=options[id]
+      for (const key in tabs) tabs[key].setAttribute('aria-pressed',key===id)
+      q.value=''
+      q.placeholder=t.placeholder
+      brand.hidden=id==='marks'
+      brand.value=b
+      format.hidden=id!=='packs'
+      format.value=''
+      grid.className=$('controls').className=id
+      selectValues(filter,Object.entries(t.filters).map(([k,[v]])=>[k,v]))
+      filter.value=state
+      search()
+    }
+    function search() {
+      const t=options[mode], test=t.filters[filter.value][1]
+      const query=q.value.trim().normalize('NFKC')
+      const words=query.replace(/(柯达|柯達|伊尔福|爱克发|乐凯|上海牌?|富士|福马|宝丽来|禄来|阿格法|哈曼|柯尼卡|波特拉|炮塔)/g,' $1 ')
+        .replace(/波特拉|炮塔/g,'portra').replace(/金\s*200/g,' kodak gold200 ').replace(/hp5\+/ig,'hp5plus')
+        .split(/\s+/).map(norm).filter(Boolean)
+      const matches = x => {
+        if (mode==='rows' && query.startsWith('row-')) return x.id===query
+        if (mode==='packs' && (/^[a-f0-9]{32}$/i.test(query) || /\.jpg$/i.test(query))) {
+          return x.sheets.some(s=>s.uuid===query.toLowerCase() || s.preview.split('/').pop()===query)
+        }
+        return words.every(w=>x.search.includes(w))
+      }
+      hits=t.data.filter(x=>
+        (!brand.value || brand.value===(x.brand_id||x.brand_hint)) &&
+        (!format.value || format.value===x.format) && (!test || test(x)) &&
+        matches(x))
+      if (mode==='rows' && query) {
+        const rank=r=>r.raw['DX full']===query?0:String(r.source_line)===query?1:
+          words.every(w=>r.titleKey.includes(w))?2:3
+        hits.sort((a,b)=>rank(a)-rank(b))
+      }
+      page=0
+      $('reset').hidden=!query && !brand.value && !format.value && !test
+      render()
+    }
+    function render() {
+      const start=page*size, current=hits.slice(start,start+size)
+      const group = mode==='packs'?' 件':mode==='marks'?' 个品牌':' 行'
+      const hint = mode==='packs'?' · '+num(hits.reduce((n,x)=>n+x.pages,0))+' 张扫描':
+        mode==='marks'?' · 企业标识单列':brand.value?' · 按名称首词筛选':' · 目录配图待逐项核实'
+      $('count').textContent=num(hits.length)+group+hint
+      $('empty').hidden=!!current.length
+      grid.replaceChildren(...current.map(card))
+      for (const area of [$('top'),$('bottom')]) {
+        area.replaceChildren()
+        if(hits.length<=size) continue
+        const go = delta=>{page+=delta;render();$('tabs').scrollIntoView()}
+        const prev=button('上一页',()=>go(-1)), next=button('下一页',()=>go(1))
+        prev.disabled=!page
+        next.disabled=start+size>=hits.length
+        area.append(prev,el('span','mono',(page+1)+' / '+Math.ceil(hits.length/size)),next)
+      }
+    }
+    function card(x) {
+      const c=button('',()=>show(x),'card')
+      const art=el('div','art'), text=el('div','caption')
+      if (mode==='packs') {
+        art.append(image(x.cover,x.brand+' '+name(x)))
+        text.append(line(el('span','kicker',x.brand),el('small','mono',fmt(x))),
+          el('b','',name(x)),
+          line(el('small','',code(x)+' · '+x.pages+' 张'),x.reviewed_scan?
+            el('span','checked','✓ 已核盒标'):el('small','',kinds[x.cover_kind])))
+        c.append(art,text)
+      } else if (mode==='marks') {
+        if (x.mark_kind==='pending' || x.mark_kind==='organization') {
+          art.classList.add('pending')
+          const sample=x.sets.find(p=>p.reviewed_scan)
+          art.append(image(sample.cover,x.name+' 实物包装'),el('small','','盒上标识'))
+        } else {
+          if (dark.has(x.id)) art.classList.add('dark')
+          art.append(image(x.mark_path,x.name))
+        }
+        text.append(line(el('b','',x.name),el('small','',roles[x.mark_kind])),
+          el('small','',x.aliases+' · '+x.sets.length+' 件实物'))
+        c.append(art,text)
+      } else {
+        text.append(el('small','mono','L'+x.source_line+(x.raw['DX full']?'   DX '+x.raw['DX full']:'')),
+          el('b','',x.raw.Name), el('small',x.hold?'kicker':'',
+           x.hold?'待复核':x.related.length?'有实物对照':shared.get(x.raw.Pic)?.length>1?'多行共用图':x.raw.Pic||'未填图片'))
+        c.append(thumb(x),text)
+      }
+      return c
+    }
+    for (const control of [brand,format,filter]) control.onchange=search
+    q.oninput=search
+    $('reset').onclick=()=>switchTab(mode)
+    const dialog=$('modal'), stack=[]
+    function browse(id,b,state) {
+      dialog.close()
+      switchTab(id,b,state)
+      $('tabs').scrollIntoView()
+    }
+    function facts(values) {
+      const dl=el('dl','facts')
+      for(const [label,value] of values) {
+        if(value==='' || value==null) continue
+        dl.append(el('dt','',label),el('dd','',value))
+      }
+      return dl
+    }
+    function related(x,caption) {
+      const b=button('',()=>show(x),'related')
+      const t=el('div')
+      t.append(el('b','',x.raw?x.raw.Name:x.brand+' '+name(x)+' · '+fmt(x)),el('small','',caption))
+      b.append(x.raw?thumb(x):image(x.cover,name(x),'tiny'),t)
+      return b
+    }
+    function shot(s,highlight=false) {
+      const a=file(s.original||s.preview,image(s.preview,kinds[s.kind]))
+      a.className='shot'
+      a.style.width=(s.width/s.height*52)+'dvh'
+      if (s.box) {
+        const [x,y,r,b]=JSON.parse(s.box), rect=el('span','position')
+        rect.hidden=!highlight
+        Object.assign(rect.style,{left:100*x/s.width+'%',top:100*y/s.height+'%',
+          width:100*(r-x)/s.width+'%',height:100*(b-y)/s.height+'%'})
+        a.append(rect)
+      }
+      return a
+    }
+    function viewer(v,p) {
+      const stage=el('div','stage'),tools=el('div','tools'),thumbs=el('div','thumbs'),source=el('div','source')
+      function choose(s) {
+        const a=shot(s)
+        stage.replaceChildren(a)
+        for(const t of thumbs.children) t.setAttribute('aria-pressed',t.dataset.uuid===s.uuid)
+        tools.replaceChildren(el('b','',kinds[s.kind]),file(s.preview,'本地预览 ↗'))
+        tools.append(s.original?file(s.original,'高清原图 ↗'):el('small','','本地仅预览'))
+        if (s.box) {
+          const tag=button('定位盒标',()=>{
+            const rect=a.querySelector('.position')
+            rect.hidden=!rect.hidden
+            tag.setAttribute('aria-pressed',!rect.hidden)
+            tag.textContent=rect.hidden?'定位盒标':'隐藏标记'
+          })
+          tag.setAttribute('aria-pressed',false)
+          tools.append(tag)
+        }
+        source.replaceChildren(el('div','','Film Packaging Archive · '+(s.author||'贡献者未填')+' · '+s.width+' × '+s.height+' 预览'),
+          el('div','mono',s.uuid))
+        if(s.notes) source.append(el('div','',s.notes))
+      }
+      if(p.sheets.length>1) for(const [n,s] of p.sheets.entries()) {
+        const t=button((n+1)+' · '+kinds[s.kind],()=>choose(s),'')
+        t.prepend(image(s.preview,kinds[s.kind]))
+        t.dataset.uuid=s.uuid
+        thumbs.append(t)
+      }
+      choose(p.sheets[0])
+      v.append(stage,tools,thumbs,source)
+    }
+    function packDetails(v,d,p) {
+      viewer(v,p)
+      d.append(el('div','kicker',p.brand+'  /  '+code(p)),el('h2','',name(p)))
+      const qty=p.quantity==='N/A'?'':label(p.quantity)+' '+label(p.unit)
+      d.append(facts([['盒面规格',p.printed_format],['档案规格',[label(p.format),qty,label(p.subtype)].filter(Boolean).join(' · ')],
+        ['档案品名',p.product],['感光度',p.iso==='Unknown'?'未知':'ISO '+p.iso],
+        ['工艺',label(p.process)],['标注有效期',p.expiry_raw==='Unknown'?'未知':p.expiry_raw.replace(/^(\d{4})(\d{2})$/,'$1 年 $2 月')]]))
+      if(p.reviewed_scan) {
+        d.append(el('h3','checked','✓ 已核盒标 · '+p.checked_on),el('p','',p.mark_text),el('p','',p.observation))
+      } else d.append(el('p','dim','已校验本地扫描文件，盒面文字待核。'))
+      d.append(el('div','tools'))
+      d.lastChild.append(button('查看品牌标识',()=>show(byId.get(p.brand_id))),
+        button('全部 '+p.brand+' 实物',()=>browse('packs',p.brand_id)))
+      if (p.related.length) {
+        d.append(el('h3','','原始目录对照'),el('small','','仅供比对，尚未确认同一版次。'))
+        for(const [r,rel] of p.related) d.append(related(r,'第 '+r.source_line+' 行 · '+rel))
+      }
+    }
+    function markDetails(v,d,b) {
+      const boxes=b.sets.filter(p=>p.reviewed_scan)
+      const stage=el('div','stage')
+      if(b.mark_kind==='pending'||b.mark_kind==='organization') {
+        stage.append(shot(boxes[0].sheets[0],true))
+        v.append(stage,el('p','dim','盒上标识 · '+name(boxes[0])+' · '+fmt(boxes[0])))
+      } else {
+        if(dark.has(b.id)) stage.classList.add('dark')
+        stage.append(file(b.mark_path,image(b.mark_path,b.name,'logo')))
+        v.append(stage,el('p','dim',roles[b.mark_kind]+' · 点击查看本地文件'))
+      }
+      d.append(el('div','kicker',roles[b.mark_kind]), el('h2','',b.name),
+        el('p','dim','检索别名 · '+b.aliases),el('p','',b.note))
+      if (b.mark_kind==='organization') d.append(el('p','notice','以下为企业或商店标识，仅供对照。'),file(b.mark_path,image(b.mark_path,'企业标识','tiny')))
+      if (b.source) d.append(el('span','source','来源线索 · '+b.source))
+      d.append(el('h3','','已核盒标 · '+boxes.length+' 件'))
+      for (const p of boxes) d.append(related(p,p.mark_text))
+      d.append(button('浏览全部 '+b.sets.length+' 件实物',()=>browse('packs',b.id)))
+    }
+    function catalogDetails(v,d,r) {
+      const a=r.raw, stage=el('div','stage')
+      if (r.thumbnail) stage.append(file(r.thumbnail,image(r.thumbnail,a.Pic)))
+      else stage.append(el('span','dim',r.hold?'暂停配图':'这条目录未填图片'))
+      v.append(stage,el('span','source','Dxdatabase © 2018 · 原始目录第 '+r.source_line+' 行'),el('span','source mono',r.id))
+      d.append(el('div','kicker','原始目录  /  '+r.source_line), el('h2','',a.Name))
+      if (r.hold) d.append(el('p','notice',r.hold))
+      if (r.duplicate_of) d.append(el('p','dim','与第 '+byId.get(r.duplicate_of).source_line+' 行重复，原始行仍保留。'))
+      d.append(facts([['完整 DX',a['DX full']],['DX 摘录',a['DX extract']],['原始 Pic',a.Pic],
+        ['制造商',a.Manufacturer],['国家',a.Country],['起始年',a['Beginning year']],['结束年',a['End year']],
+        ['发行商',a.Distributor],['原始备注',a['Original Film or informations']],['可靠性原值',a.reliability],['Ava 原值',a.Ava]]))
+      if(r.related.length) {
+        d.append(el('h3','','实物对照 · 版次未确认'))
+        for (const [p,rel] of r.related) d.append(related(p,code(p)+' · '+rel))
+      }
+      const peers=shared.get(a.Pic)||[]
+      if(peers.length>1) {
+        d.append(el('h3','','共用同一 Pic 文件名的其他记录'))
+        for (const row of peers) if(row!==r) d.append(related(row,'第 '+row.source_line+' 行'+(row.raw['DX full']?' · DX '+row.raw['DX full']:'')))
+      }
+    }
+    function show(x) {
+      stack.push(x)
+      $('back').hidden=stack.length<2
+      const v=el('div','viewer'), d=el('div','description')
+      $('body').replaceChildren(v,d)
+      const type=x.raw?'rows':x.sheets?'packs':'marks'
+      $('section').textContent=options[type].name+' · 研究对照'
+      ;({packs:packDetails,marks:markDetails,rows:catalogDetails})[type](v,d,x)
+      d.querySelector('h2').id='subject'
+      if(!dialog.open) dialog.showModal()
+      dialog.scrollTop=0
+      $('close').focus({preventScroll:true})
+    }
+    $('back').onclick=()=>{stack.pop();show(stack.pop())}
+    $('close').onclick=()=>dialog.close()
+    dialog.onclose=()=>{stack.length=0}
+    dialog.onclick=e=>{if(e.target===dialog) dialog.close()}
+    switchTab('packs')
+  </script>
+</body>
+</html>
