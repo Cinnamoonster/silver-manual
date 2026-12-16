@@ -4,6 +4,7 @@ import { Pressable, Text, View } from 'react-native'
 import { BookOpen, Building2, ChevronRight, FlaskConical, Film, Files, Package } from 'lucide-react-native'
 import type { Article, Assertion, Kind, Section, Summary } from '../catalog'
 import { C, style as s } from './kit'
+import { BrandMark } from './BrandMark'
 import { Carton } from './Carton'
 import { ObjectArt, papers } from './Objects'
 import { measureNode, useSharedTransition } from './SharedTransition'
@@ -52,10 +53,9 @@ export function filmReference(a: Article, f: Article['facts'][number], e?: Asser
   }
 }
 
-export function objectOf(id: string) {
-  if (!papers[id]) return null
+export function objectOf(id: string): 'box' | 'can' | 'slide' {
   if (id === 'F004' || id === 'F011') return 'slide'
-  if (['F001', 'F009', 'F010'].includes(id)) return 'can'
+  if (['F001', 'F009', 'F010', 'film-ddh-negative', 'film-ddh-positive'].includes(id)) return 'can'
   return 'box'
 }
 
@@ -233,8 +233,14 @@ export function Entry({
           ) : art ? (
             <ObjectArt id={id} width="100%" variant={art} height={70} />
           ) : (
-            <Carton item={item} card angle={10} height={65} />
+            <Carton item={item} height={74} />
           )}
+        </View>
+      ) : section === 'brand' ? (
+        <BrandMark brandId={id} title={title} size="md" />
+      ) : section === 'packaging' ? (
+        <View style={{ width: 88 }}>
+          <Carton item={item} height={64} />
         </View>
       ) : (
         !raw && (
@@ -245,13 +251,9 @@ export function Entry({
               color={
                 section === 'story'
                   ? C.green
-                  : section === 'packaging'
-                    ? C.accent
-                    : section === 'brand'
-                      ? C.ink
-                      : kind === 'source'
-                        ? C.hint
-                        : C.ink
+                  : kind === 'source'
+                    ? C.hint
+                    : C.ink
               }
             />
             {!!badgeText && (
@@ -263,12 +265,7 @@ export function Entry({
                   {
                     letterSpacing: 0,
                     fontSize: 11,
-                    color:
-                      section === 'story'
-                        ? C.green
-                        : section === 'packaging'
-                          ? C.accent
-                          : C.hint,
+                    color: section === 'story' ? C.green : C.hint,
                   },
                 ]}
               >

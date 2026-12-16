@@ -1,8 +1,10 @@
 import React, { useId } from 'react'
 import Svg, {
+  ClipPath,
   Defs,
   Ellipse,
   G,
+  Image as SvgImage,
   LinearGradient,
   Path,
   RadialGradient,
@@ -11,14 +13,18 @@ import Svg, {
   Text as Type,
 } from 'react-native-svg'
 import type { Summary, Article } from '../catalog'
+import { useVisualPack, type BoxFaceTextures } from '../catalog/visualPack'
 import { boxPalette } from './motion'
 
-// Orthographic projection of a box. Opposite faces have opposite local reading
-// directions. All three visible planes share their edges, including mid-turn.
+// Orthographic projection of a 3D film carton. Opposite faces have opposite local reading
+// directions. All three visible planes share their edges, including mid-turn. When a local
+// visual pack is loaded, real scanned box panels are projected directly onto each face with
+// live studio lighting, directional shade, and coated-paper specular sheen.
 const rad = Math.PI / 180
 const W = 224
 const H = 120
 const D = 86
+
 export function Carton({
   item,
   angle = 26,
@@ -28,8 +34,9 @@ export function Carton({
   height = 226,
   card = false,
   dark = false,
+  textures: explicitTextures,
 }: {
-  item: Summary & Partial<Pick<Article, 'sources'>>
+  item: Summary & Partial<Pick<Article, 'sources' | 'links'>>
   angle?: number
   tilt?: number
   glare?: number
@@ -37,8 +44,12 @@ export function Carton({
   height?: number
   card?: boolean
   dark?: boolean
+  textures?: BoxFaceTextures
 }) {
   const uid = 'stock' + useId().replace(/[^a-z0-9]/gi, '')
+  const { texturesFor } = useVisualPack()
+  const relatedIds = item.links?.map((l) => l.id)
+  const tex = card ? undefined : explicitTextures ?? texturesFor(item.id, relatedIds)
   const pal = boxPalette(item)
   const [base, ink, accent, code] = card
     ? ['#f8f6e9', '#132d25', '#207256', '']
@@ -75,11 +86,11 @@ export function Carton({
   const yaw = angle * rad
   const a = Math.cos(yaw),
     b = Math.sin(yaw)
-  const pitchDeg = Math.max(-18, Math.min(58, (card ? 9 : 15 + 2 * a) + tilt))
+  const pitchDeg = Math.max(-24, Math.min(62, (card ? 9 : 15 + 2 * a) + tilt))
   const pitch = rad * pitchDeg
   const p = Math.cos(pitch),
     q = Math.sin(pitch)
-  const bank = rad * ((card ? -7 : -16) * a + tilt * 0.14)
+  const bank = rad * ((card ? -7 : -15) * a + tilt * 0.14)
   const c = Math.cos(bank),
     s = Math.sin(bank)
   const depth = card ? 3 : D
@@ -98,7 +109,9 @@ export function Carton({
   const lx = lightX / lightLen,
     ly = lightY / lightLen,
     lz = lightZ / lightLen
+
   const surface = (
+    faceKey: string,
     u: number[],
     v: number[],
     normal: number[],
@@ -106,23 +119,40 @@ export function Carton({
     l: number,
     d: number,
     art: React.ReactNode,
+    textureUri?: string,
+    overlayArt?: React.ReactNode,
   ) => {
     if (normal[2] < 0.001) return null
     const start = (i: number) => (i === 0 ? 160 : 111 - lift) + (normal[i] * d - u[i] * w - v[i] * l) / 2
     const matrix = [u[0], u[1], v[0], v[1], start(0), start(1)].map((t) => t.toFixed(5)).join(' ')
     const dot = normal[0] * lx + normal[1] * ly + normal[2] * lz
-    const shade = Math.min(0.52, Math.max(0, 0.34 - 0.35 * dot))
+    const shade = Math.min(0.5, Math.max(0, 0.31 - 0.33 * dot))
     // Specular sheen band slides across coated paper surfaces as the box tilts or rotates.
     const hx = lx,
       hy = ly,
       hz = lz + 1
     const hLen = Math.hypot(hx, hy, hz)
     const specDot = Math.max(0, (normal[0] * hx + normal[1] * hy + normal[2] * hz) / hLen)
-    const sheenOpacity = Math.min(0.42, Math.pow(specDot, 4.5) * 0.48)
+    const sheenOpacity = Math.min(0.4, Math.pow(specDot, 4.5) * 0.45)
+    const clipId = uid + 'clip' + faceKey
     return (
       <G transform={'matrix(' + matrix + ')'}>
         <Rect x={-0.22} y={-0.22} width={w + 0.44} height={l + 0.44} fill={base} />
-        {art}
+        {textureUri ? (
+          <G clipPath={`url(#${clipId})`}>
+            <SvgImage
+              href={textureUri}
+              x={0}
+              y={0}
+              width={w}
+              height={l}
+              preserveAspectRatio="xMidYMid slice"
+            />
+            {overlayArt}
+          </G>
+        ) : (
+          art
+        )}
         <Rect width={w} height={l} fill={'url(#' + uid + 'stock)'} />
         {sheenOpacity > 0.02 && (
           <Rect width={w} height={l} fill={'url(#' + uid + 'sheen)'} opacity={sheenOpacity} />
@@ -139,6 +169,7 @@ export function Carton({
       </G>
     )
   }
+
   const front = card ? (
     <G>
       <Path d="M0 0H224V29H0Z" fill={accent} />
@@ -151,8 +182,8 @@ export function Carton({
     </G>
   ) : (
     <G>
-      {type(10, 24, label.toUpperCase(), 20, ink, -0.6, '900')}
-      {speed && type(155, 23, speed, 13, ink, -0.25)}
+      {type(10, 24, label.toUpperCase(), 19, ink, -0.5, '900')}
+      {speed && type(152, 23, speed, 13, ink, -0.25)}
       {hp ? (
         <G>
           {/* Original block lettering with an open counter on the P. */}
@@ -165,16 +196,17 @@ export function Carton({
         </G>
       ) : (
         <G>
-          <Rect y={31} width={W} height={6} fill={accent} />
-          {type(8, 89, code, wide(code, 63, 204), ink, -1.5, '900')}
-          <Path d="M211 44V88" stroke={accent} strokeWidth={4} />
+          <Rect y={30} width={W} height={6} fill={accent} />
+          {type(9, 86, code, wide(code, 58, 200), ink, -1.4, '900')}
+          <Path d="M211 43V88" stroke={accent} strokeWidth={4} />
         </G>
       )}
       <Rect y={99} height={21} width={W} fill={ink} />
-      {type(11, 114, hp ? 'PLUS' : item.subtitle.split(' · ')[0], 12, base, hp ? 2 : 0.5)}
-      {type(116, 113, hp ? 'BLACK & WHITE' : 'FILM INDEX', 9, base, 1.1, '600')}
+      {type(11, 114, hp ? 'PLUS' : pal.processCode, 11, base, hp ? 2 : 0.8)}
+      {type(110, 113, hp ? 'BLACK & WHITE' : pal.formatSpec + ' · ' + pal.typeTag, 9.5, base, 0.8, '700')}
     </G>
   )
+
   const fields = [item.subtitle, item.tags.join('  /  ')]
   const references = item.sources?.map((row) => row.id).join('  /  ')
   const back = (
@@ -189,6 +221,15 @@ export function Carton({
       ))}
     </G>
   )
+
+  // Unobtrusive archival source strip overlaid at bottom of a real-scanned back face
+  const backTextureOverlay = references ? (
+    <G>
+      <Rect x={0} y={h - 20} width={W} height={20} fill="#121614" opacity={0.78} />
+      {type(10, h - 6, '出处 · ' + references, wide('出处 · ' + references, 10, W - 20), '#f6f6ee', 0.4, '700')}
+    </G>
+  ) : undefined
+
   const end = (right: boolean) =>
     card ? null : (
       <G>
@@ -201,26 +242,59 @@ export function Carton({
         />
         <Path d="M0 1L8 6M0 119L8 114M85 1L79 7M85 119L79 113" stroke="#141412" strokeWidth={2} />
         <Rect y={12} width={D - 5} height={6} fill={accent} />
-        {type(7, 36, label.toUpperCase(), wide(label, 11, 66), right ? base : ink)}
-        {type(5, 66, code, wide(code, 30, 69), right ? base : ink, -0.6, '900')}
-        {type(7, 83, speed || 'FILM', 11, right ? base : ink)}
-        <Path d="M7 95H72M7 98H72M7 101H72" stroke={accent} strokeWidth={1} />
+        {type(7, 35, pal.brand, wide(pal.brand, 10.5, 68), right ? base : ink)}
+        {type(6, 65, code, wide(code, 28, 70), right ? base : ink, -0.6, '900')}
+        {type(7, 83, speed || pal.processCode, 10.5, right ? base : ink)}
+        {type(7, 98, pal.formatSpec, 8.5, right ? base : ink, 0.4, '700')}
+        <Path d="M7 106H72M7 109H52" stroke={accent} strokeWidth={1.2} />
         <Path d="M84 41Q74 60 84 79" fill="#000" opacity=".35" />
       </G>
     )
+
+  const topArt = card ? null : (
+    <G>
+      <Path
+        d="M9 2V84M215 2V84M12 4V82M212 4V82"
+        stroke={ink}
+        strokeWidth={0.8}
+        opacity=".42"
+        fill="none"
+      />
+      <Rect x={15} y={12} width={5} height={62} fill={accent} />
+      {type(30, 48, pal.brand, wide(pal.brand, 26, 170), ink, 0, '900')}
+      {type(30, 68, [code, speed, pal.processCode].filter(Boolean).join(' · '), 11, ink, 0.5, '700')}
+    </G>
+  )
+
   const sheenPos = 0.5 + Math.max(-0.38, Math.min(0.38, glare * 0.32 + b * 0.22 + tilt * 0.009))
   const s0 = Math.max(0, sheenPos - 0.28)
   const s1 = Math.max(0.02, Math.min(0.98, sheenPos))
   const s2 = Math.min(1, sheenPos + 0.28)
+
   return (
     <Svg width="100%" height={height} viewBox="0 0 320 246">
       <Defs>
+        <ClipPath id={uid + 'cliptop'}>
+          <Rect x={0} y={0} width={W} height={depth} />
+        </ClipPath>
+        <ClipPath id={uid + 'clipfront'}>
+          <Rect x={0} y={0} width={W} height={h} />
+        </ClipPath>
+        <ClipPath id={uid + 'clipback'}>
+          <Rect x={0} y={0} width={W} height={h} />
+        </ClipPath>
+        <ClipPath id={uid + 'clipright'}>
+          <Rect x={0} y={0} width={depth} height={h} />
+        </ClipPath>
+        <ClipPath id={uid + 'clipleft'}>
+          <Rect x={0} y={0} width={depth} height={h} />
+        </ClipPath>
         <LinearGradient id={uid + 'stock'} x1="0" y1="0" x2="1" y2=".46">
-          <Stop offset="0" stopColor="#fff" stopOpacity=".24" />
-          <Stop offset=".03" stopColor="#fffbef" stopOpacity=".06" />
+          <Stop offset="0" stopColor="#fff" stopOpacity=".22" />
+          <Stop offset=".03" stopColor="#fffbef" stopOpacity=".05" />
           <Stop offset=".39" stopColor="#fff" stopOpacity=".015" />
-          <Stop offset=".92" stopColor="#151828" stopOpacity=".08" />
-          <Stop offset="1" stopColor="#202124" stopOpacity=".18" />
+          <Stop offset=".92" stopColor="#151828" stopOpacity=".07" />
+          <Stop offset="1" stopColor="#202124" stopOpacity=".16" />
         </LinearGradient>
         <LinearGradient id={uid + 'sheen'} x1="0" y1="0" x2="1" y2="0.65">
           <Stop offset={String(s0)} stopColor="#fff" stopOpacity="0" />
@@ -241,31 +315,11 @@ export function Carton({
         fill={'url(#' + uid + 'shade)'}
         opacity={Math.max(0.25, 1 - lift / 28)}
       />
-      {surface(
-        X,
-        Z,
-        neg(Y),
-        W,
-        depth,
-        h,
-        card ? null : (
-          <G>
-            <Path
-              d="M9 2V84M215 2V84M12 4V82M212 4V82"
-              stroke={ink}
-              strokeWidth={0.8}
-              opacity=".42"
-              fill="none"
-            />
-            <Rect x={15} y={12} width={5} height={62} fill={accent} />
-            {type(32, 54, label.toUpperCase(), wide(label, 33, 167), ink, 0, '900')}
-          </G>
-        ),
-      )}
-      {surface(neg(Z), Y, X, depth, h, W, end(true))}
-      {surface(Z, Y, neg(X), depth, h, W, end(false))}
-      {surface(neg(X), Y, neg(Z), W, h, depth, back)}
-      {surface(X, Y, Z, W, h, depth, front)}
+      {surface('top', X, Z, neg(Y), W, depth, h, topArt, tex?.top)}
+      {surface('right', neg(Z), Y, X, depth, h, W, end(true), tex?.end)}
+      {surface('left', Z, Y, neg(X), depth, h, W, end(false), tex?.leftEnd ?? tex?.end)}
+      {surface('back', neg(X), Y, neg(Z), W, h, depth, back, tex?.back, backTextureOverlay)}
+      {surface('front', X, Y, Z, W, h, depth, front, tex?.front)}
     </Svg>
   )
 }

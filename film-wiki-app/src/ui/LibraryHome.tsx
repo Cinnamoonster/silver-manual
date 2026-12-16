@@ -2,7 +2,8 @@ import React, { useEffect, useId, useRef, useState } from 'react'
 import { AccessibilityInfo, Pressable, ScrollView, Text, View, StyleSheet } from 'react-native'
 import Svg, { Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg'
 import { Carton } from './Carton'
-import { ArrowUpRight, BookOpen, Building2, ChevronLeft, ChevronRight, FileText, Package } from 'lucide-react-native'
+import { BrandMark } from './BrandMark'
+import { ArrowUpRight, BookOpen, ChevronLeft, ChevronRight, FileText } from 'lucide-react-native'
 import type { Article, Catalog, Kind, Section, Summary } from '../catalog'
 import { C, style as s } from './kit'
 import { Entry, filmIntro, filmReference, IndexTab, objectOf, short } from './LibraryEntries'
@@ -590,20 +591,21 @@ export function LibraryHome({
                 style={({ pressed }) => [
                   s.row,
                   {
-                    minHeight: 40,
-                    paddingHorizontal: 13,
-                    paddingVertical: 8,
-                    borderRadius: 9,
-                    backgroundColor: '#edede5',
-                    borderColor: '#d6d6cb',
+                    minHeight: 46,
+                    paddingLeft: 8,
+                    paddingRight: 13,
+                    paddingVertical: 7,
+                    borderRadius: 10,
+                    backgroundColor: '#f1f0e8',
+                    borderColor: '#d6d5ca',
                     borderWidth: 1,
-                    gap: 6,
+                    gap: 9,
                     opacity: pressed ? 0.65 : 1,
                   },
                 ]}
               >
-                <Building2 size={14} color={C.ink} />
-                <Text style={{ fontSize: 14, fontWeight: '600', color: C.ink }}>{item.title}</Text>
+                <BrandMark brandId={item.id} title={item.title} size="sm" />
+                <Text style={{ fontSize: 14, fontWeight: '700', color: C.ink }}>{item.title}</Text>
               </Pressable>
             ))}
           </ScrollView>
@@ -623,34 +625,39 @@ export function LibraryHome({
                 testID={'library-home-packaging-' + item.id}
                 accessibilityRole="button"
                 onPress={() => open(item.id)}
-                style={({ pressed }) => ({
-                  backgroundColor: '#f7f5ec',
-                  borderColor: '#d6d1c2',
-                  borderWidth: 1,
-                  borderLeftColor: C.accent,
-                  borderLeftWidth: 3,
-                  borderRadius: 8,
-                  paddingHorizontal: 13,
-                  paddingVertical: 11,
-                  gap: 4,
-                  opacity: pressed ? 0.7 : 1,
-                })}
+                style={({ pressed }) => [
+                  s.row,
+                  {
+                    backgroundColor: '#f7f5ec',
+                    borderColor: '#d6d1c2',
+                    borderWidth: 1,
+                    borderLeftColor: C.accent,
+                    borderLeftWidth: 3,
+                    borderRadius: 9,
+                    paddingHorizontal: 11,
+                    paddingVertical: 9,
+                    gap: 10,
+                    opacity: pressed ? 0.7 : 1,
+                  },
+                ]}
               >
-                <View style={[s.spread, { gap: 8 }]}>
-                  <View style={[s.row, { gap: 5, flex: 1 }]}>
-                    <Package size={13} color={C.accent} />
+                <View style={{ width: 76 }}>
+                  <Carton item={item} height={56} />
+                </View>
+                <View style={{ flex: 1, gap: 3 }}>
+                  <View style={[s.spread, { gap: 8 }]}>
                     <Text numberOfLines={1} style={[s.meta, { color: C.accent, flexShrink: 1 }]}>
                       {item.subtitle}
                     </Text>
+                    <ChevronRight size={15} color={C.hint} />
                   </View>
-                  <ChevronRight size={15} color={C.hint} />
+                  <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: '700', color: C.ink }}>
+                    {item.title}
+                  </Text>
+                  <Text numberOfLines={1} style={[s.muted, { fontSize: 12 }]}>
+                    {item.tags.slice(1, 5).join(' · ')}
+                  </Text>
                 </View>
-                <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: '700', color: C.ink }}>
-                  {item.title}
-                </Text>
-                <Text numberOfLines={1} style={[s.muted, { fontSize: 13 }]}>
-                  {item.tags.slice(1, 5).join(' · ')}
-                </Text>
               </Pressable>
             ))}
           </View>

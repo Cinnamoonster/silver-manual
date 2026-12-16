@@ -38,6 +38,7 @@ import { Settings } from './src/ui/Settings'
 import { RuntimeScreen, type RunSession } from './src/runtime'
 import { C, Body, Btn, Page } from './src/ui/kit'
 import { SharedTransitionProvider, useSharedTransition } from './src/ui/SharedTransition'
+import { VisualPackProvider } from './src/catalog/visualPack'
 
 function SceneReveal({
   active,
@@ -570,9 +571,11 @@ function Data({
   const db = useSQLiteContext()
   return (
     <SQLiteProvider databaseName="silver-journal.db" onInit={ready}>
-      <SharedTransitionProvider>
-        <Mobile db={db} catalogSpec={catalogSpec} onCatalogChange={onCatalogChange} />
-      </SharedTransitionProvider>
+      <VisualPackProvider>
+        <SharedTransitionProvider>
+          <Mobile db={db} catalogSpec={catalogSpec} onCatalogChange={onCatalogChange} />
+        </SharedTransitionProvider>
+      </VisualPackProvider>
     </SQLiteProvider>
   )
 }

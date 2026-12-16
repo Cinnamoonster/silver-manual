@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { AccessibilityInfo, PanResponder, Platform, Pressable, Text, View } from 'react-native'
 import { Rotate3D, RotateCcw } from 'lucide-react-native'
 import type { Article } from '../catalog'
+import { useVisualPack } from '../catalog/visualPack'
 import { Carton } from './Carton'
 import { C, style as s } from './kit'
 import { objectOf } from './LibraryEntries'
@@ -154,8 +155,11 @@ function Turntable({ item, card, sources }: { item: Article; card: boolean; sour
   const [gesture] = useState(() =>
     PanResponder.create({
       onMoveShouldSetPanResponderCapture: (_, g) => {
-        if (g.numberActiveTouches !== 1 || Math.abs(g.dx) < 6 || Math.abs(g.dx) < Math.abs(g.dy) * 1.25)
-          return false
+        if (g.numberActiveTouches !== 1) return false
+        const absX = Math.abs(g.dx)
+        const absY = Math.abs(g.dy)
+        if (absX < 6 && absY < 10) return false
+        if (absX < absY * 1.1) return false
         motion.dist = g.dx
         return true
       },
@@ -171,9 +175,9 @@ function Turntable({ item, card, sources }: { item: Article; card: boolean; sour
         const distance = motion.dist + g.dx
         const direction = distance < 0 ? 1 : -1
         const next = yaw(motion.turn + direction)
-        const progress = Math.min(1.35, Math.abs(distance) / 136)
+        const progress = Math.min(1.45, Math.abs(distance) / 132)
         motion.yaw = { value: motion.start + (next - motion.start) * progress, velocity: 0 }
-        motion.tilt = { value: rubberBand(-g.dy, 18, 95), velocity: 0 }
+        motion.tilt = { value: rubberBand(-g.dy, 28, 84), velocity: 0 }
         motion.glare = { value: Math.max(-1, Math.min(1, distance / 110)), velocity: 0 }
         motion.lift = { value: 7, velocity: 0 }
         syncDraw()
@@ -312,13 +316,24 @@ function Turntable({ item, card, sources }: { item: Article; card: boolean; sour
   )
 }
 
-export function Specimen({ a, sources }: { a: Article; sources: () => void }) {
-  const origin = objectOf(a.id) ?? 'card'
-  const choices: Format[] =
-    a.id === 'pdf-hp5'
+export function Specimen({
+  a,
+  sources,
+  packagingMode = false,
+}: {
+  a: Article
+  sources: () => void
+  packagingMode?: boolean
+}) {
+  const { texturesFor } = useVisualPack()
+  const hasRealPhoto = Boolean(texturesFor(a.id, a.links?.map((l) => l.id))?.front)
+  const origin: Format = packagingMode ? 'box' : objectOf(a.id)
+  const choices: Format[] = packagingMode
+    ? ['box']
+    : a.id === 'pdf-hp5'
       ? ['box', '135', '120', 'sheet']
       : origin === 'can' || origin === 'slide'
-        ? [origin, 'card']
+        ? [origin, 'box']
         : [origin]
   const [format, set] = useState<Format>(origin)
   const rotatable = format === 'box' || format === 'card'
@@ -339,7 +354,11 @@ export function Specimen({ a, sources }: { a: Article; sources: () => void }) {
       <View style={{ backgroundColor: '#e9ece6', borderRadius: 12, paddingTop: 8, paddingBottom: 5 }}>
         <View style={[s.spread, { paddingHorizontal: 14, paddingTop: 4 }]}>
           <Text style={s.meta}>
-            {format === 'card' ? '资料摘录 · 档案卡' : '物件示意 · ' + formats[format]}
+            {format === 'box' && hasRealPhoto
+              ? '实拍外盒 · 3D 纸盒'
+              : format === 'card'
+                ? '资料摘录 · 档案卡'
+                : '物件示意 · ' + formats[format]}
           </Text>
           {rotatable && (
             <Text style={s.meta} numberOfLines={1}>

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react-native'
 import type { Article, Assertion, Catalog, Kind, ReadingLink, Section, Summary } from '../catalog'
 import { C, Body, H, Page, Btn, Link, IconBtn, style as s } from './kit'
+import { BrandMark } from './BrandMark'
 import { Specimen } from './Specimen'
 import { ExhibitLink, type Exhibit } from './Exhibits'
 import { Entry, filmIntro, filmReference, kinds, sectionTitles, short } from './LibraryEntries'
@@ -455,7 +456,17 @@ function Chapters({
   return (
     <View testID={'library-detail-' + a.id} style={{ gap: 16 }}>
       {a.kind === 'film' && <Specimen a={a} sources={() => scrollTo('sources')} />}
-      {a.section === 'packaging' && <PackagingPlacard a={a} />}
+      {a.section === 'packaging' && (
+        <>
+          <Specimen a={a} packagingMode sources={() => scrollTo('sources')} />
+          <PackagingPlacard a={a} />
+        </>
+      )}
+      {a.section === 'brand' && (
+        <View style={{ paddingTop: 4 }}>
+          <BrandMark brandId={a.id} title={a.title} size="lg" />
+        </View>
+      )}
       <View style={{ gap: 7 }}>
         <Text
           style={[

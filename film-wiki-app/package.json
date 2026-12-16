@@ -17,6 +17,7 @@
     "catalog:check": "node scripts/catalog-pipeline.mjs check --latest",
     "catalog:sync": "node scripts/catalog-pipeline.mjs sync",
     "catalog:publish": "node scripts/catalog-pipeline.mjs publish",
+    "visual-pack:build": "node scripts/build-local-visual-pack.mjs",
     "verify": "npm run typecheck && npm test",
     "qa": "node scripts/mobile.mjs",
     "preweb": "node scripts/web-fix.mjs",
