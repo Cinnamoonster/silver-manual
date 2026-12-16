@@ -995,19 +995,24 @@ try {
     await contains(by('code-5738'), '待核')
   })
   if (manifest.version >= 3) {
+    const hasStories = (manifest.sections?.story ?? 0) > 0
     await check('v3-sections-and-home', async ({ by, query, tab, entry, open, shot }) => {
-      await by('home-stories').waitFor()
+      if (hasStories) {
+        await by('home-stories').waitFor()
+      } else {
+        assert.equal(await by('home-stories').count(), 0, 'Empty story shelf must stay hidden')
+        assert.equal(await by('tab-story').count(), 0, 'Empty story tab must stay hidden')
+      }
       await by('home-brands').waitFor()
       await by('home-packaging').waitFor()
       await shot('-home')
-      await by('home-stories').scrollIntoViewIfNeeded()
+      await by('home-brands').scrollIntoViewIfNeeded()
       await shot('-shelves')
 
-      // Story tab paging (>25 stories)
-      await tab('story')
-      await entry('story-01').waitFor()
-      await by('more').click()
-      await entry('story-29').waitFor()
+      if (hasStories) {
+        await tab('story')
+        await entry('story-01').waitFor()
+      }
 
       // Brand tab + Era archive entry
       await tab('brand')
@@ -1019,12 +1024,12 @@ try {
       await by('section-related').waitFor()
     })
     await check('v3-new-films-and-links', async ({ by, query, tab, entry, open, shot }) => {
-      // Search 金200 on film tab → formal topic first + companion packaging/story shortcuts
+      // Search 金200 on film tab → formal topic first + companion packaging shortcut
       await tab('film')
       await query.fill('金200')
       await entry('film-gold-200').waitFor()
       await by('companion-packaging').waitFor()
-      await by('companion-story').waitFor()
+      if (hasStories) await by('companion-story').waitFor()
       await open('film-gold-200')
       await by('section-related').waitFor()
       await by('hero-flight').waitFor({ state: 'detached' }).catch(() => {})
@@ -1036,45 +1041,23 @@ try {
       await by('link-evidence-' + pkgLink.id).click()
       await by('link-claims-' + pkgLink.id).waitFor()
       await contains(by('linked-' + pkgLink.id), '待确认同款')
-      // Confirm raw git commit hashes and FPA code are stripped from user-facing claims
       const claimText = await by('link-claims-' + pkgLink.id).innerText()
       assert.doesNotMatch(claimText, /a1bc0a51|\bFPA\b|核对状态|只读/)
       await shot('-gold-links')
     })
-    await check('v3-story-dedup-and-packaging', async ({ by, query, tab, open, shot }) => {
-      // Story 13: Kodak 2-shot trial roll — body appears once, linked to packaging UUID
-      await tab('story')
-      await query.fill('试用卷')
-      const s13 = await open('story-13')
-      const detailText = await by('detail-story-13').innerText()
-      const firstSentence = s13.summary.slice(0, 14)
-      assert.equal(
-        detailText.split(firstSentence).length - 1,
-        1,
-        'Story summary should not duplicate the opening sentence of :body',
-      )
-      await shot('-story13')
-      // Follow linked packaging exhibit placard
-      await by('entry-96dd905b730e446fbe34b5daef15ac3c').scrollIntoViewIfNeeded()
-      await open('96dd905b730e446fbe34b5daef15ac3c')
-      await by('placard-96dd905b730e446fbe34b5daef15ac3c').waitFor()
-      await shot('-placard')
-    })
-    await check('v3-lucky-c200-and-exhibit-bridge', async ({ by, query, tab, open, button }) => {
-      // Lucky C200 120 vs 135 must show 明确差异 and NOT equate to Fujicolor C200
+    await check('v3-lucky-c200-and-packaging', async ({ by, query, tab, open, button, shot }) => {
+      // Lucky C200 120 vs 135 must show 规格不同 and clean packaging placard
       await tab('packaging')
       await query.fill('乐凯 C200')
       await open('c6cdb442b65a4e83ac71331c8fffe6f8')
       await by('placard-c6cdb442b65a4e83ac71331c8fffe6f8').waitFor()
       await contains(by('linked-417dc63303e24ed58b36a4fbe55ab0cc'), '规格不同')
+      await shot('-placard')
       await button('返回')
       await query.fill('')
       await tab('all')
-      // Exhibit shelf (mail) bridges directly to story-02
       await by('story-open').click()
       await by('story-reader').waitFor()
-      await by('story-link-story-02').click()
-      await by('detail-story-02').waitFor()
     })
   }
   console.log(results)

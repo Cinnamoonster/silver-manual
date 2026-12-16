@@ -23,7 +23,7 @@
 <p>
   <img src="https://img.shields.io/badge/100%25%20Offline-SQLite-467359?style=flat-square" alt="Offline First" />
   <img src="https://img.shields.io/badge/胶片专题-53%20款-1b2620?style=flat-square" alt="53 Films" />
-  <img src="https://img.shields.io/badge/胶片故事-50%20篇-8c5500?style=flat-square" alt="50 Stories" />
+  <img src="https://img.shields.io/badge/品牌档案-22%20家-8c5500?style=flat-square" alt="22 Brands" />
   <img src="https://img.shields.io/badge/Code-MIT-2c4a3e?style=flat-square" alt="Code MIT License" />
   <img src="https://img.shields.io/badge/Data-CC%20BY--SA%204.0-cf4b27?style=flat-square" alt="Data CC BY-SA 4.0" />
 </p>
@@ -41,7 +41,7 @@
 1. **首次安装（Android）**：前往 [**GitHub Releases**](https://github.com/Cinnamoonster/silver-manual/releases/latest) 下载 `SilverManual-1.0.1-arm64-v8a.apk`（约 35 MB，适用 Android 7.0+ / ARM64 手机，同页提供 `.sha256` 校验文件），下载后直接安装即可。
 2. **后续资料更新，无需重装 App**：随着社区持续补充新胶片、新故事和最新保质期档案，直接在 App 内点 **「设置 → 检查 GitHub 更新与数据包」**，就能一键下载、自动校验并即时切换最新离线资料库；你自己的录卷记录、配方和暗房档案完全不受影响。
 
-> 💡 **第一次打开推荐这样玩**：在首页逛逛「胶片故事」，切到「胶片」页像翻暗房货架一样挑一卷 `HP5 Plus`，点「建立这一卷」后在底部试一下 **「空罐演练」**——不用装片、不用倒药液，12 秒就能体验完整的暗房发条倒计时、语音提示与冲后归档。
+> 💡 **第一次打开推荐这样玩**：切到「胶片」页像翻暗房货架一样挑一卷 `HP5 Plus`，点「建立这一卷」后在底部试一下 **「空罐演练」**——不用装片、不用倒药液，12 秒就能体验完整的暗房发条倒计时、语音提示与冲后归档。
 
 ---
 
@@ -51,7 +51,7 @@
   <tr>
     <td align="center" width="33%">
       <img src="docs/showcase/01-home.png" width="240" alt="首页与胶片故事选读" /><br />
-      <sub><b>首页 · 胶片特写与故事选读</b></sub>
+      <sub><b>首页 · 胶片特写与品牌档案</b></sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/showcase/02-rack.png" width="240" alt="暗房胶卷盒顶面货架" /><br />
@@ -64,12 +64,12 @@
   </tr>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/showcase/04-story.png" width="240" alt="胶片故事阅读页" /><br />
-      <sub><b>胶片故事 · 50 篇离线短文与出处</b></sub>
+      <img src="docs/showcase/04-detail.png" width="240" alt="胶片详情与关联出处" /><br />
+      <sub><b>胶片详情 · 工艺与包装出处</b></sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/showcase/05-placard.png" width="240" alt="胶片包装档案页" /><br />
-      <sub><b>包装档案 · 历代外盒与说明书记录</b></sub>
+      <sub><b>包装档案 · 外盒规格与有效期</b></sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/showcase/06-timer.png" width="240" alt="暗房发条物理计时器" /><br />
@@ -86,15 +86,10 @@
 - **密铺顶面参数签**：一眼扫过每卷胶片的品牌配色、感光度与片种，右侧字母滑轨带放大镜速查。
 - **可把玩的 3D 纸盒**：左右拖转查看正/端/背/侧面，支持倾角高光与阻尼回弹，还能切换 135 / 120 / 页片视图。
 
-### 2. 50 篇带出处的胶片小故事与中外胶片史
-已收录 **53 款正式胶片专题、50 篇中文故事、22 个品牌、66 件包装实物档案、33 张工艺研究卡、10 件影视作品线索与 8,710 条历史目录**（持续扩充中）：
-- *《只能拍两张的柯达，为什么劝你别拍照？》* — 1916 年随相机附送的 Autographic 练字试用卷
-- *《把乐凯的天气表从右往左读》* — 一张乐凯 BR100 四语（中/英/俄/阿）共用天气曝光表
-- *《〈狐狸打猎人〉的彩色原底，来自哪里？》* — 从经典国产动画追溯保定「代代红」胶片
-- *《宝丽来照片上的两个格子，有多长？》* — 自带坐标网格、能直接测量实物的 GridFilm
-- *《两张同样大的照片，颗粒为什么看着不一样？》* — 用 Portra 400 的画幅与放大倍率讲透颗粒感
+### 2. 离线可追溯的中外胶片与品牌档案
+已收录 **53 款正式胶片专题、22 个中外品牌档案、66 件包装实物记录、33 张工艺研究卡、10 件影视作品线索与 8,710 条历史目录**（覆盖柯达、富士、伊尔福、爱克发、福马、ORWO 及国产乐凯、公元、上海、代代红等）。
 
-> 每一条事实与关联都保留明确出处，区分「待确认同款 / 规格不同 / 同系列 / 文献记载」，不把同名不同版次的胶片混为一谈。
+> 每一条参数与关联都保留清晰出处，区分「待确认同款 / 规格不同 / 同系列 / 文献记载」，不把同名不同版次的胶片混为一谈。深度胶片发明史与摄影师作品故事栏目正在按新主编标准重新策划中，欢迎在社区投稿。
 
 ### 3. 个人录卷、手工配方与不靠网络的暗房计时器
 - **录卷与设备药液预设**：记录你常备的显影罐、药液配比、卷信息与私人备注，支持一键导出/恢复本地 JSON 备份。
