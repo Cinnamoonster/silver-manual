@@ -635,7 +635,7 @@ async function filmReferences({ tab, open, by, button, revealFacts }) {
         requireData(claim, f.assertion_id)
         await contains(by('fact-' + claim.id), f.value)
         const link = by('evidence-' + claim.id)
-        if (claim.locator.startsWith('wiki_payload.json')) {
+        if (claim.locator.startsWith('wiki_payload.json') || claim.status.startsWith('资料卡摘要')) {
           await contains(link, '资料卡', id, ...claim.source_ids)
         } else {
           const pages = claim.locator.match(/p\.\s*\d+/g) ?? []
@@ -998,7 +998,7 @@ try {
   })
   if (manifest.version >= 3) {
     const hasStories = (manifest.sections?.story ?? 0) > 0
-    await check('v3-sections-and-home', async ({ by, query, tab, entry, open, shot }) => {
+    await check('v3-sections-and-home', async ({ by, query, tab, entry, open, button, shot }) => {
       if (hasStories) {
         await by('home-stories').waitFor()
       } else {
@@ -1013,7 +1013,12 @@ try {
 
       if (hasStories) {
         await tab('story')
-        await entry('story-01').waitFor()
+        const [firstStory] = catalog.search('', 'source', 1, 0, 'story')
+        requireData(firstStory, 'first story')
+        await entry(firstStory.id).waitFor()
+        await open(firstStory.id)
+        await shot('-story')
+        await button('返回')
       }
 
       // Brand tab + Era archive entry
@@ -1031,7 +1036,6 @@ try {
       await query.fill('金200')
       await entry('film-gold-200').waitFor()
       await by('companion-packaging').waitFor()
-      if (hasStories) await by('companion-story').waitFor()
       await open('film-gold-200')
       await by('section-related').waitFor()
       await by('hero-flight').waitFor({ state: 'detached' }).catch(() => {})

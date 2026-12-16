@@ -63,6 +63,14 @@ export const papers: Record<string, [string, string, string, string]> = {
   'fuji05-neopan-100-acros': ['#1b1f1d', '#f6f6ee', '#1ca058', 'ACROS'],
   'fuji05-neopan-400-professional': ['#1e2120', '#f6f6ee', '#2c9361', 'NEO 400'],
   'fuji05-neopan-1600-professional': ['#181b1a', '#f6f6ee', '#d85a32', 'NEO1600'],
+  // Japan film history expansion (Konica / Sakura / Fuji Velvia RVP50 & REALA)
+  'film-konica-gx3200': ['#183b8c', '#f8f9fc', '#e2462d', 'GX3200'],
+  'film-konica-impresa50': ['#1e2536', '#f7f5ee', '#c89b45', 'IMPRESA'],
+  'film-konica-ir750': ['#153978', '#f6f8fc', '#d8362a', 'IR 750'],
+  'film-reala-500d': ['#0e6b40', '#f7faf4', '#e3a52d', '8592'],
+  'film-reala-ace': ['#0e7442', '#f7faf4', '#d8452a', 'REALA'],
+  'film-sakura-natural': ['#c22b36', '#fff8f2', '#f4c552', 'SAKURA'],
+  'film-velvia-rvp50': ['#0d7942', '#fafaf2', '#c8a351', 'RVP50'],
 }
 
 export type SpringConfig = {

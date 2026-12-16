@@ -332,6 +332,13 @@ const DX_FILM_MAP = {
   'fuji05-neopan-100-acros': 'Acros100.jpg',
   'fuji05-neopan-1600-professional': 'FujiNeopan1600Pro.jpg',
   'fuji05-neopan-400-professional': 'FujiNeopan400.jpg',
+  'film-konica-gx3200': 'KonicaGX3200.jpg',
+  'film-konica-impresa50': 'KonicaImpresa50.jpg',
+  'film-konica-ir750': 'KonicaIR750.jpg',
+  'film-reala-500d': 'FujiReala8592.jpg',
+  'film-reala-ace': 'FujiRealaAce.jpg',
+  'film-sakura-natural': 'SakuraColorFirst.jpg',
+  'film-velvia-rvp50': 'Velvia50RVP.jpg',
 }
 
 // Direct FPA UUID preference for formal films that have crisp FPA box nets
@@ -339,6 +346,8 @@ const FPA_FILM_MAP = {
   'pdf-hp5': 'ddf9b76e633f43718144af7dcb89efad',
   'film-gold-200': 'e7fb9bd0f50c401dbf51f7c858167d4b',
   'fuji05-fujichrome-velvia-50': '1974745503d74dcc9b73e13fb4a3a73a',
+  'film-velvia-rvp50': '1974745503d74dcc9b73e13fb4a3a73a',
+  'film-konica-ir750': '25b1c5f73455417384b6ef1a78b06b0e',
   F012: '0d9fee6b29f445f089acde3247d1f619',
   'film-gp3-127': '0e16f7ae50164c658acd22b8d62e52aa',
 }

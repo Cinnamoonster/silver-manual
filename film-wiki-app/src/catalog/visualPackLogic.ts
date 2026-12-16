@@ -30,6 +30,7 @@ export type BrandKey =
   | 'orwo'
   | 'polaroid'
   | 'rollei'
+  | 'sakura'
   | 'shanghai'
   | 'svema'
 
@@ -54,6 +55,7 @@ export const ALL_BRAND_KEYS: readonly BrandKey[] = [
   'orwo',
   'polaroid',
   'rollei',
+  'sakura',
   'shanghai',
   'svema',
 ]
@@ -204,7 +206,8 @@ export function inferBrandId(id: string, title?: string): BrandKey | null {
   if (/rollei|禄来/.test(hay)) return 'rollei'
   if (/cinestill/.test(hay)) return 'cinestill'
   if (/lomography|lomo\b|乐魔/.test(hay)) return 'lomography'
-  if (/konica|柯尼卡/.test(hay)) return 'konica'
+  if (/sakura|樱花|さくら|六樱社/.test(hay)) return 'sakura'
+  if (/konica|柯尼卡|小西六/.test(hay)) return 'konica'
   if (/ferrania|费拉尼亚/.test(hay)) return 'ferrania'
   if (/efke|艾福克/.test(hay)) return 'efke'
   if (/svema|свема/.test(hay)) return 'svema'

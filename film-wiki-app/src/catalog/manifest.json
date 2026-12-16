@@ -1,34 +1,34 @@
 {
   "schema": "silver-catalog-manifest/1",
   "version": 3,
-  "databaseName": "silver-catalog-v3.db",
+  "databaseName": "silver-catalog-v3-ee7baf36.db",
   "assetFile": "assets/catalog-v3.db",
-  "sha256": "3406d2e18b563875267f835cc22a9d138789e186a40906b488dd5f25b0949d74",
-  "bytes": 8327168,
+  "sha256": "ee7baf3682091eccd3fc9c20ed0fcf77bea747ecb095a18a8aeb825e7a054caa",
+  "bytes": 8560640,
   "counts": {
-    "total": 9054,
-    "film": 53,
+    "total": 9104,
+    "film": 60,
     "process": 33,
-    "work": 10,
-    "source": 248,
+    "work": 13,
+    "source": 288,
     "raw": 8710
   },
   "sections": {
-    "story": 0,
-    "brand": 22,
-    "packaging": 66
+    "story": 12,
+    "brand": 23,
+    "packaging": 72
   },
-  "facts": 1335,
+  "facts": 1442,
   "links": {
-    "directedEdges": 516,
-    "bidirectionalPairs": 258,
+    "directedEdges": 654,
+    "bidirectionalPairs": 327,
     "relations": {
-      "candidate": 124,
-      "documented": 202,
-      "series": 40,
-      "context": 100,
-      "different": 50
+      "candidate": 154,
+      "documented": 240,
+      "series": 42,
+      "context": 156,
+      "different": 62
     }
   },
-  "syncedAt": "2026-12-16T09:12:27.145Z"
+  "syncedAt": "2026-12-16T14:22:51.449Z"
 }

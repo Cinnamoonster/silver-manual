@@ -262,7 +262,7 @@ export function Settings({
               ? `当前生效：原创矢量盒标（本机已缓存图包，可随时切回实拍）`
               : vpack.mode === 'photo'
                 ? '尚未导入本地实拍图包（当前暂以矢量盒标展示）'
-                : '当前生效：原创矢量盒标与 22 家品牌标识'}
+                : `当前生效：原创矢量盒标与 ${activeManifest.sections.brand} 家品牌标识`}
         </Text>
         <Text style={[s.meta, { letterSpacing: 0 }]}>
           {vpack.summary

@@ -359,12 +359,12 @@ function Shelf({ title, link, action }: { title: string; link: string; action: (
 }
 
 const featuredStoryIds = [
-  'story-13',
-  'story-14',
-  'story-17',
-  'story-15',
-  'story-29',
-  'story-21',
+  'story-curated-01',
+  'story-curated-04',
+  'story-curated-05',
+  'story-curated-06',
+  'story-curated-07',
+  'story-curated-12',
 ]
 const featuredBrandIds = ['era', 'lucky', 'kodak', 'fujifilm', 'ilford', 'orwo', 'polaroid', 'agfa']
 const featuredPackagingIds = [

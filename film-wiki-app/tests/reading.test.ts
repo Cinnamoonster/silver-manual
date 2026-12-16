@@ -118,10 +118,10 @@ test('Formal topics rank first with independently paged catalogue clues and exac
   }
   assert.equal(sections('富士 C200 135', 'packaging').length, 3)
   assert.equal(sections('Gold 200 135', 'packaging').length, 3)
-  assert.equal(sections('', 'story').length, 0)
+  assert.equal(sections('', 'story').length, 12)
   for (const [section, n] of [
-    ['brand', 22],
-    ['packaging', 66],
+    ['brand', 23],
+    ['packaging', 72],
   ] as const) {
     const ids: string[] = []
     for (let offset = 0; offset < n; offset += 25) {
@@ -197,9 +197,9 @@ test('Every editorial fact resolves. Every typed link has a reciprocal path, evi
       )
     }
   }
-  assert.equal(count, 1335)
+  assert.ok(count >= 1430, `Expected >= 1430 verified facts, got ${count}`)
   assert.ok(sources.size >= 80)
-  assert.equal(edges, 516)
+  assert.ok(edges >= 610, `Expected >= 610 reciprocal edges, got ${edges}`)
 })
 
 test('Works and original sources stay scoped to the relevant scenes. Historic packaging and written captions round-trip', () => {

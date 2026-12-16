@@ -29,6 +29,7 @@ export const BRAND_THEMES: Record<BrandKey, BrandTheme> = {
   adox: { bg: '#19191a', fg: '#ffffff', accent: '#d93025', mark: 'ADOX' },
   lomography: { bg: '#232026', fg: '#ffffff', accent: '#f04e30', mark: 'LOMO' },
   rollei: { bg: '#1b1d20', fg: '#f5f4ef', accent: '#c9a45c', mark: 'Rollei', whiteLogo: true },
+  sakura: { bg: '#c42636', fg: '#fff8f2', accent: '#f6c852', mark: '樱花', sub: 'SAKURA' },
   efke: { bg: '#26466d', fg: '#f8f6ee', accent: '#e26a3b', mark: 'efke' },
   shanghai: { bg: '#1c2023', fg: '#f6f2e4', accent: '#2da5c9', mark: '上海', sub: 'GP3' },
   bergger: { bg: '#232322', fg: '#ffffff', accent: '#c78c3a', mark: 'BERGGER', whiteLogo: true },

@@ -55,7 +55,8 @@ export function filmReference(a: Article, f: Article['facts'][number], e?: Asser
 
 export function objectOf(id: string): 'box' | 'can' | 'slide' {
   if (id === 'F004' || id === 'F011') return 'slide'
-  if (['F001', 'F009', 'F010', 'film-ddh-negative', 'film-ddh-positive'].includes(id)) return 'can'
+  if (['F001', 'F009', 'F010', 'film-ddh-negative', 'film-ddh-positive', 'film-reala-500d'].includes(id))
+    return 'can'
   return 'box'
 }
 
