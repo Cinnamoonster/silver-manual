@@ -1,0 +1,72 @@
+name: 📦 投稿胶卷盒 / 保质期线索
+description: 分享你手头的一卷胶片包装、盒底保质期或说明书细节（无需会写代码）
+title: "[胶片投稿] "
+labels:
+  - "data:packaging"
+  - "community"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢一起丰富银盐手册！拍一下你手里的胶卷盒、抄下盒面信息与到期年月即可，核对合入后大家就能在 App 内直接拉取最新数据包。
+  - type: input
+    id: brand
+    attributes:
+      label: 品牌（Brand）
+      placeholder: 例如：Kodak 柯达 / Fujifilm 富士 / Lucky 乐凯 / ILFORD / 公元
+    validations:
+      required: true
+  - type: input
+    id: product
+    attributes:
+      label: 胶片型号（盒面原名）
+      placeholder: 例如：Gold 200 / SHD 100 / C400 / Kentmere PAN 400
+    validations:
+      required: true
+  - type: dropdown
+    id: format
+    attributes:
+      label: 画幅规格
+      options:
+        - 135 (35mm)
+        - 120 (中画幅)
+        - 220
+        - 127
+        - 4x5 / 8x10 页片
+        - 电影盘片 (35mm / 16mm)
+        - 一次成像相纸
+        - 其他（请在下方补充）
+    validations:
+      required: true
+  - type: input
+    id: iso
+    attributes:
+      label: 感光度（ISO / EI / ASA / DIN）
+      placeholder: 例如：ISO 200 / ASA 100 / 21 DIN
+  - type: input
+    id: expiry
+    attributes:
+      label: 盒底标示有效期（YYYY-MM）
+      description: 按盒面印刷原样填写到年月即可；若未标明可留空。
+      placeholder: 例如：2028-12 或 1998-06
+  - type: dropdown
+    id: status
+    attributes:
+      label: 购买与流通情况
+      options:
+        - 近期渠道全新购入（疑为在产）
+        - 过期库存 / 老卷收藏
+        - 不确定
+  - type: textarea
+    id: notes
+    attributes:
+      label: 盒面印字、说明书看点或补充信息
+      description: 例如张数（24/36）、冲洗工艺标记（C-41 / E-6 / ECN-2 / 黑白）、产地、批号、有趣的小字或天气表；也可以直接把实拍照片拖进文本框上传。
+      placeholder: 盒面写着 Made in ...，附带四语天气曝光表……
+  - type: checkboxes
+    id: consent
+    attributes:
+      label: 开源数据署名确认
+      options:
+        - label: 我同意将以上文字整理信息按 CC BY-SA 4.0 纳入银盐手册公开离线资料库（附带图片仅作核对，不打包进 App）
+          required: true

@@ -1,0 +1,38 @@
+name: 🏷️ 反馈在产/停产状态或资料纠错
+description: 报告某款胶片的停产/复产官方动态、参数笔误或关联错误
+title: "[勘误/状态] "
+labels:
+  - "data:errata"
+  - "community"
+body:
+  - type: input
+    id: target
+    attributes:
+      label: 涉及的胶片 / 品牌 / 故事名称
+      placeholder: 例如：Fujicolor C200 / Kodak Gold 200 / 某篇故事标题
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: 反馈类型
+      options:
+        - 确认停产（附官方公告或可靠新闻）
+        - 确认在产 / 复产 / 新版上市
+        - 参数、规格、年代或文字勘误
+        - 关联错误（两款不是同一款胶片）
+        - App 使用问题或功能建议
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: 具体说明
+      placeholder: 请描述现有内容哪里有误，或需要更新为哪种状态。
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 官方来源或佐证链接
+      placeholder: 厂商新闻稿、最新技术说明书（Datasheet）链接或实拍证明

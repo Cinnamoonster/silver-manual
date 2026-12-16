@@ -1,0 +1,45 @@
+name: 📖 投稿胶片故事 / 说明书旁注 / 厂史线索
+description: 分享有趣的胶片历史、老说明书细节、电影用片出处或国产胶片厂记忆
+title: "[故事线索] "
+labels:
+  - "data:story"
+  - "community"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        银盐手册的每一篇故事都力求短小可读、言必有据。哪怕只有一段线索、一页老说明书扫描或一篇访谈链接，都非常欢迎分享！
+  - type: input
+    id: story_title
+    attributes:
+      label: 主题或拟定标题
+      placeholder: 例如：乐凯老说明书上的天气曝光表 / 某部电影使用的胶片型号
+    validations:
+      required: true
+  - type: input
+    id: related_films
+    attributes:
+      label: 涉及的胶片、品牌或作品
+      placeholder: 例如：乐凯 BR100、保定厂、上海 GP3、Kodak 5207
+  - type: textarea
+    id: content
+    attributes:
+      label: 故事内容或核心线索
+      placeholder: 用自然好读的中文写下你发现的细节或故事……
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: 出处与参考依据
+      description: 请附上原厂手册链接、书籍/期刊名称与页码、访谈链接、博物馆藏品页或实物照片（可拖入图片）。
+      placeholder: 例如：原厂 PDF 第 3 页 / 某摄影杂志 1986 年第 4 期……
+    validations:
+      required: true
+  - type: checkboxes
+    id: consent
+    attributes:
+      label: 开源协议确认
+      options:
+        - label: 我确认以上内容可按 CC BY-SA 4.0 署名收录进银盐手册
+          required: true
