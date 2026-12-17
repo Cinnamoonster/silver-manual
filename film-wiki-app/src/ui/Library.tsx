@@ -23,6 +23,7 @@ const filters = {
   source: '出处',
   star: '收藏',
 } as const
+const primaryTabKeys: (keyof typeof filters)[] = ['all', 'film', 'story', 'brand', 'packaging', 'process']
 const sectionOrder: Section[] = ['story', 'brand', 'packaging']
 type ReaderProps = { catalog: Catalog; open: (id: string) => void }
 const pageSize = 25
@@ -335,44 +336,65 @@ export function Library({
         </View>
       )}
       {!saved && (
-        <View style={{ marginTop: 8 }}>
+        <View style={{ marginTop: 6, borderBottomWidth: 1, borderBottomColor: C.line }}>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ gap: 21, paddingHorizontal: 20 }}
+            contentContainerStyle={{ gap: 18, paddingHorizontal: 20 }}
           >
-            {(Object.entries(filters) as [keyof typeof filters, string][]).map(([id, label]) =>
-              id === 'star' ||
-              (sectionOrder.includes(id as Section) && !availableSections.includes(id as Section))
-                ? null
-                : (
-                    <Pressable
-                      key={id}
-                      testID={'library-tab-' + id}
-                      accessibilityRole="tab"
-                      accessibilityState={{ selected: label === tab }}
-                      onPress={() => select(label)}
-                      style={{
-                        paddingVertical: 11,
-                        minHeight: 44,
-                        borderBottomWidth: 2,
-                        borderBottomColor: tab === label ? C.accent : 'transparent',
-                      }}
-                    >
-                      <Text
-                        style={{
-                          fontWeight: tab === label ? '700' : '500',
-                          color: tab === label ? C.ink : C.hint,
-                          fontSize: 16,
-                        }}
-                      >
-                        {id === 'all' && query.trim() ? '全部' : label}
-                      </Text>
-                    </Pressable>
-                  ),
-            )}
+            {primaryTabKeys.map((id) => {
+              const label = filters[id]
+              if (sectionOrder.includes(id as Section) && !availableSections.includes(id as Section))
+                return null
+              const active = label === tab
+              return (
+                <Pressable
+                  key={id}
+                  testID={'library-tab-' + id}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
+                  onPress={() => select(label)}
+                  style={{
+                    paddingVertical: 10,
+                    minHeight: 42,
+                    borderBottomWidth: 2,
+                    borderBottomColor: active ? C.accent : 'transparent',
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontWeight: active ? '700' : '500',
+                      color: active ? C.ink : C.hint,
+                      fontSize: 15,
+                    }}
+                  >
+                    {id === 'all' && query.trim() ? '全部' : label}
+                  </Text>
+                </Pressable>
+              )
+            })}
           </ScrollView>
+        </View>
+      )}
+      {!saved && !primaryTabKeys.some((k) => filters[k] === tab) && (
+        <View
+          style={[
+            s.spread,
+            {
+              marginHorizontal: 20,
+              marginTop: 10,
+              paddingHorizontal: 13,
+              paddingVertical: 8,
+              borderRadius: 9,
+              backgroundColor: C.muted,
+            },
+          ]}
+        >
+          <Text style={{ fontSize: 13.5, fontWeight: '700', color: C.ink }}>当前浏览：{tab}</Text>
+          <Pressable accessibilityRole="button" onPress={all} hitSlop={8}>
+            <Text style={{ color: C.accent, fontWeight: '600', fontSize: 13 }}>返回精选</Text>
+          </Pressable>
         </View>
       )}
       {kind === 'process' && <ProcessFilter catalog={catalog} topic={topic} choose={selectTopic} />}

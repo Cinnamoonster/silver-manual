@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react'
-import { Linking, Platform, View, Text } from 'react-native'
+import { Linking, Platform, Pressable, View, Text } from 'react-native'
 import { File, Paths } from 'expo-file-system'
 import * as Sharing from 'expo-sharing'
+import { Cpu, Database, HardDrive, Image as ImageIcon, Volume2 } from 'lucide-react-native'
 import appConfig from '../../app.json'
 import { type Journal } from '../storage'
 import { type Catalog } from '../catalog'
@@ -30,7 +31,9 @@ import {
 } from '../planner'
 import { NARRATION_TONES, type NarrationTone } from '../planner/narration'
 import { description } from '../planner/profile'
-import { Body, H, Page, Fold, Btn, Field, Choice, C, style as s, Link } from './kit'
+import { Body, Page, Fold, Btn, Field, Choice, C, style as s, Link } from './kit'
+import { FONT, PALETTE, TYPE } from './theme'
+
 const titles = {
   turns: '模型轮数',
   tools: '工具次数',
@@ -49,7 +52,8 @@ const tests = {
   application_validation: '本地草稿校验',
 }
 const statuses = { passed: '通过', failed: '失败', not_tested: '未测', unsupported: '不支持' }
-const voices: Record<VoiceMode, string> = { essential: '必要提醒', companion: '陪冲', explain: '讲解' }
+const voices: Record<VoiceMode, string> = { essential: '仅关键提醒', companion: '标准陪冲', explain: '详细讲解' }
+
 async function exportJournal(j: Journal) {
   const name = 'silver-' + Date.now() + '.json',
     body = j.exportData()
@@ -67,6 +71,130 @@ async function exportJournal(j: Journal) {
     await Sharing.shareAsync(file.uri, { mimeType: 'application/json', UTI: 'public.json' })
   }
 }
+
+function SettingsCard({
+  icon,
+  kicker,
+  title,
+  children,
+}: {
+  icon: React.ReactNode
+  kicker: string
+  title: string
+  children: React.ReactNode
+}) {
+  return (
+    <View
+      style={{
+        backgroundColor: PALETTE.card,
+        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: PALETTE.border,
+        padding: 15,
+        gap: 13,
+      }}
+    >
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 8,
+          paddingBottom: 9,
+          borderBottomWidth: 1,
+          borderBottomColor: PALETTE.border,
+        }}
+      >
+        <View
+          style={{
+            width: 28,
+            height: 28,
+            borderRadius: 8,
+            backgroundColor: PALETTE.well,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          {icon}
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={TYPE.kicker}>{kicker}</Text>
+          <Text style={TYPE.sectionTitle}>{title}</Text>
+        </View>
+      </View>
+      {children}
+    </View>
+  )
+}
+
+function SegmentedRow<T extends string>({
+  label,
+  hint,
+  value,
+  options,
+  onChange,
+  testID,
+}: {
+  label: string
+  hint?: string
+  value: T
+  options: Array<{ key: T; label: string }>
+  onChange: (next: T) => void
+  testID?: string
+}) {
+  return (
+    <View testID={testID} style={{ gap: 6 }}>
+      <View style={{ gap: 2 }}>
+        <Text style={{ fontSize: 13.5, fontWeight: '700', color: PALETTE.ink }}>{label}</Text>
+        {!!hint && <Text style={TYPE.caption}>{hint}</Text>}
+      </View>
+      <View
+        style={{
+          flexDirection: 'row',
+          backgroundColor: PALETTE.well,
+          padding: 3,
+          borderRadius: 10,
+          gap: 3,
+        }}
+      >
+        {options.map((opt) => {
+          const active = opt.key === value
+          return (
+            <Pressable
+              key={opt.key}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: active }}
+              onPress={() => onChange(opt.key)}
+              style={{
+                flex: 1,
+                minHeight: 37,
+                borderRadius: 8,
+                alignItems: 'center',
+                justifyContent: 'center',
+                paddingHorizontal: 6,
+                backgroundColor: active ? PALETTE.card : 'transparent',
+                borderWidth: active ? 1 : 0,
+                borderColor: PALETTE.border,
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: FONT.sans,
+                  fontSize: 12.5,
+                  fontWeight: active ? '700' : '600',
+                  color: active ? PALETTE.ink : PALETTE.hint,
+                }}
+                numberOfLines={1}
+              >
+                {opt.label}
+              </Text>
+            </Pressable>
+          )
+        })}
+      </View>
+    </View>
+  )
+}
+
 export function Settings({
   j,
   catalog,
@@ -233,389 +361,484 @@ export function Settings({
     }
   }
   const report = config.report
+  const providerBadge = !p
+    ? '未配置 · 离线可用'
+    : report?.connection === 'passed'
+      ? p.model_id
+      : '已填待检'
+  const providerBadgeTone = !p ? 'muted' : report?.connection === 'passed' ? 'ok' : 'warn'
+
   return (
     <Page title="设置" back={back}>
-      <H>语音与暗房偏好</H>
-      <Choice
-        value={voices[mode]}
-        options={Object.values(voices)}
-        change={(v) => {
-          const m = (Object.keys(voices) as VoiceMode[]).find((x) => voices[x] === v)!
-          const cur = j.read('prefs') ?? { mode: 'companion' as const, stars: [] as string[] }
-          j.put('prefs', { ...cur, mode: m })
-          voice(m)
-        }}
-      />
-      <Body muted>默认陪冲旁白风格（工艺手稿页可随时按卷切换）</Body>
-      <Choice
-        value={NARRATION_TONES[narrationTone].label}
-        options={(Object.keys(NARRATION_TONES) as NarrationTone[]).map((k) => NARRATION_TONES[k].label)}
-        change={(label) => {
-          const tone = (Object.keys(NARRATION_TONES) as NarrationTone[]).find(
-            (k) => NARRATION_TONES[k].label === label,
-          )!
-          const cur = j.read('prefs') ?? { mode: 'companion' as const, stars: [] as string[] }
-          j.put('prefs', { ...cur, narrationTone: tone })
-          setNarrationTone(tone)
-        }}
-      />
-      <Body muted>工艺手稿启动定时器的校验方式</Body>
-      <Choice
-        value={strictLab ? '严格实验室校验' : '暗房快启（默认）'}
-        options={['暗房快启（默认）', '严格实验室校验']}
-        change={(v) => {
-          const next = v === '严格实验室校验'
-          const cur = j.read('prefs') ?? { mode: 'companion' as const, stars: [] as string[] }
-          j.put('prefs', { ...cur, strictLab: next })
-          setStrictLab(next)
-        }}
-      />
-      <VoiceCheck />
-      <H>外观与包装展示</H>
-      <Body muted>
-        自由切换全量原创矢量盒标（内置）或本地实拍外盒图包（覆盖 3D 可旋转纸盒、胶卷架与品牌标识）。已导入图包会保留在本机，随时可切回矢量模式。
-      </Body>
-      <View testID="settings-visual-mode-choice">
-        <Choice
-          value={vpack.mode === 'photo' ? '实拍外盒（图包）' : '矢量盒标（内置）'}
-          options={['矢量盒标（内置）', '实拍外盒（图包）']}
-          change={(v) => {
-            vpack.setMode(v === '实拍外盒（图包）' ? 'photo' : 'vector')
+      {/* Card 1: Darkroom & Voice Preferences */}
+      <SettingsCard
+        icon={<Volume2 size={15} color={PALETTE.ink} />}
+        kicker="DARKROOM & VOICE"
+        title="暗房与语音偏好"
+      >
+        <SegmentedRow
+          label="计时播报详略"
+          hint="控制冲洗过程中语音提醒的频率与详细程度"
+          value={mode}
+          options={(Object.keys(voices) as VoiceMode[]).map((k) => ({ key: k, label: voices[k] }))}
+          onChange={(m) => {
+            const cur = j.read('prefs') ?? { mode: 'companion' as const, stars: [] as string[] }
+            j.put('prefs', { ...cur, mode: m })
+            voice(m)
           }}
         />
-      </View>
-      <View testID="settings-visual-pack-status" style={[s.box, { gap: 6 }]}>
-        <Text style={[s.body, { fontWeight: '700' }]}>
-          {vpack.effectiveMode === 'photo' && vpack.summary
-            ? `当前生效：实拍外盒 · ${vpack.summary.filmCount} 款胶片 · ${vpack.summary.packagingCount} 件包装 · ${vpack.summary.brandCount} 个品牌`
-            : vpack.hasPack && vpack.summary
-              ? `当前生效：原创矢量盒标（本机已缓存图包，可随时切回实拍）`
-              : vpack.mode === 'photo'
-                ? '尚未导入本地实拍图包（当前暂以矢量盒标展示）'
-                : `当前生效：原创矢量盒标与 ${activeManifest.sections.brand} 家品牌标识`}
-        </Text>
-        <Text style={[s.meta, { letterSpacing: 0 }]}>
-          {vpack.summary
-            ? `本机图包 v${vpack.summary.version} · ${vpack.summary.filmCount} 款胶片 / ${vpack.summary.packagingCount} 件包装 / ${vpack.summary.brandCount} 个品牌`
-            : '请先在下方导入本地生成的 silver-visual-pack.json 图包'}
-        </Text>
-      </View>
-      {Platform.OS === 'web' && (
-        <input
-          ref={vpackFileInput}
-          type="file"
-          accept="application/json,.json"
-          style={{ display: 'none' }}
-          onChange={(event) => {
-            const file = event.target.files?.[0]
-            event.target.value = ''
-            if (!file) return
-            void file.text().then((txt) => vpack.importFromJsonText(txt)).catch(() => {})
+        <SegmentedRow
+          label="默认陪冲旁白口吻"
+          hint={NARRATION_TONES[narrationTone].desc}
+          value={narrationTone}
+          options={(Object.keys(NARRATION_TONES) as NarrationTone[]).map((k) => ({
+            key: k,
+            label: NARRATION_TONES[k].label,
+          }))}
+          onChange={(tone) => {
+            const cur = j.read('prefs') ?? { mode: 'companion' as const, stars: [] as string[] }
+            j.put('prefs', { ...cur, narrationTone: tone })
+            setNarrationTone(tone)
           }}
         />
-      )}
-      <Btn
-        muted
-        disabled={vpack.busy}
-        label={
-          vpack.busy
-            ? '正在载入图包…'
-            : vpack.hasPack
-              ? '重新导入 / 替换本地图包 JSON'
-              : '选择本地图包 JSON 导入'
-        }
-        action={() => {
-          if (Platform.OS === 'web') {
-            vpackFileInput.current?.click()
-          } else {
-            void vpack.importFromFile().catch(() => {})
+        <SegmentedRow
+          label="工艺手稿启动方式"
+          hint={
+            strictLab
+              ? '启动前逐项校验设备容积、药液批次与完整审阅记录'
+              : '核对好每浴时长与温度即可一键加载定时器（设备与药液为可选记录）'
           }
-        }}
-      />
-      <Fold title="从局域网或链接拉取图包">
-        <Body muted>可在电脑运行图包构建脚本后通过局域网 HTTP 或个人地址拉取至手机。</Body>
-        <Field
-          label="图包地址"
-          hint="http://192.168.1.x:8080/silver-visual-pack.json"
-          value={vpackUrl}
-          change={setVpackUrl}
-        />
-        <Btn
-          muted
-          disabled={vpack.busy || !vpackUrl.trim()}
-          label="拉取并载入图包"
-          action={() => {
-            void vpack.importFromUrl(vpackUrl).catch(() => {})
+          value={strictLab ? 'strict' : 'quick'}
+          options={[
+            { key: 'quick', label: '暗房快启（推荐）' },
+            { key: 'strict', label: '严格实验室校验' },
+          ]}
+          onChange={(v) => {
+            const next = v === 'strict'
+            const cur = j.read('prefs') ?? { mode: 'companion' as const, stars: [] as string[] }
+            j.put('prefs', { ...cur, strictLab: next })
+            setStrictLab(next)
           }}
         />
-      </Fold>
-      {vpack.hasPack && (
-        <Fold title="删除本机缓存的实拍图包">
-          <Body muted>清除已解包到本机的实拍图片缓存并恢复矢量模式，不影响个人冲洗记录。</Body>
-          <Btn muted disabled={vpack.busy} label="删除本机图包缓存" action={vpack.clearPack} />
+        <Fold title="本机语音播报与口令检测">
+          <VoiceCheck tone="light" />
         </Fold>
-      )}
-      {!!vpack.status && <Body css={{ color: C.green }}>{vpack.status}</Body>}
-      {!!vpack.error && <Body css={{ color: C.accent }}>{vpack.error}</Body>}
-      <H>本地档案</H>
-      <Body muted>导出含私人备注、胶卷、预设、实验版本、计划、事件和结果，不含模型凭据与收藏。图片仅保留本机路径。</Body>
-      <Btn
-        muted
-        label="导出个人档案 JSON"
-        action={() =>
-          exportJournal(j)
-            .then(() => EX('已生成导出文件，请妥善保存'))
-            .catch(() => EX('导出未完成'))
-        }
-      />
-      {!!exp && <Body css={{ color: C.green }}>{exp}</Body>}
-      <Fold title="从 JSON 恢复个人档案">
-        <Body muted>仅恢复档案与常用预设，不导入外部模型凭据或设置。已有不可变历史记录若冲突将自动中止。</Body>
+      </SettingsCard>
+
+      {/* Card 2: Visual Packaging Appearance */}
+      <SettingsCard
+        icon={<ImageIcon size={15} color={PALETTE.ink} />}
+        kicker="VISUAL PACKAGING"
+        title="外观与外盒展示"
+      >
+        <SegmentedRow
+          testID="settings-visual-mode-choice"
+          label="胶片外盒与品牌图样"
+          hint="已导入的本地实拍图包会保留在手机内，可随时一键切换回矢量盒标"
+          value={vpack.mode}
+          options={[
+            { key: 'vector', label: '矢量盒标（内置）' },
+            { key: 'photo', label: '实拍外盒（本地图包）' },
+          ]}
+          onChange={(m) => vpack.setMode(m)}
+        />
+        <View
+          testID="settings-visual-pack-status"
+          style={{
+            backgroundColor: PALETTE.paperWarm,
+            borderRadius: 10,
+            borderWidth: 1,
+            borderColor: PALETTE.border,
+            padding: 11,
+            gap: 4,
+          }}
+        >
+          <Text style={{ fontSize: 13.5, fontWeight: '700', color: PALETTE.ink }}>
+            {vpack.effectiveMode === 'photo' && vpack.summary
+              ? `实拍外盒已启用 · ${vpack.summary.filmCount} 款胶片 / ${vpack.summary.packagingCount} 件包装`
+              : vpack.hasPack && vpack.summary
+                ? '当前显示内置矢量盒标（实拍图包已缓存，可随时切回）'
+                : `当前显示内置矢量盒标与 ${activeManifest.sections.brand} 家品牌标识`}
+          </Text>
+          <Text style={TYPE.caption}>
+            {vpack.summary
+              ? `本机实拍图包 v${vpack.summary.version} · 含 ${vpack.summary.brandCount} 个品牌原标`
+              : '如需在 3D 纸盒和胶卷架上覆盖实拍外盒图，可导入本地生成的图包文件'}
+          </Text>
+        </View>
         {Platform.OS === 'web' && (
-          <>
-            <input
-              ref={fileInput}
-              type="file"
-              accept="application/json,.json"
-              style={{ display: 'none' }}
-              onChange={(event) => {
-                const file = event.target.files?.[0]
-                event.target.value = ''
-                if (!file) return
-                void file.text().then(runImport, () => setImportMsg('无法读取所选文件'))
-              }}
-            />
-            <Btn muted label="选择档案 JSON 文件导入" action={() => fileInput.current?.click()} />
-          </>
-        )}
-        <Field
-          label="粘贴导出的 JSON 内容"
-          hint='{"schema":"silver-notes/1",...}'
-          value={importText}
-          change={setImportText}
-          multi
-          maxLength={500000}
-        />
-        <Btn
-          muted
-          disabled={!importText.trim()}
-          label="校验并导入 JSON"
-          action={() => runImport(importText)}
-        />
-        {!!importMsg && <Body>{importMsg}</Body>}
-      </Fold>
-      <H>模型服务</H>
-      <Body muted>
-        浏览、录卷、手工配方和计时可离线使用。
-        {Platform.OS === 'web'
-          ? '网页预览凭据仅在内存，刷新后须重填。'
-          : '个人凭据仅保存在本机系统安全存储。'}
-      </Body>
-      <View pointerEvents={busy ? 'none' : 'auto'} style={s.stack}>
-        <Choice
-          value={responses ? 'Responses' : 'Chat Completions'}
-          options={['Chat Completions', 'Responses']}
-          change={touch((v) => R(v === 'Responses'))}
-        />
-        <Field label="服务名称" value={name} change={touch(N)} />
-        <Field label="API 地址" hint="https://…/v1" value={url} change={touch(U)} />
-        <Field label="模型名称" hint="服务提供的模型 ID" value={model} change={touch(M)} />
-        <Choice
-          value={local ? '可信局域网' : '公网 HTTPS'}
-          options={['公网 HTTPS', '可信局域网']}
-          change={touch((v) => {
-            L(v === '可信局域网')
-            A(true)
-          })}
-        />
-        {local && (
-          <>
-            <Body css={{ color: C.accent }}>
-              仅限明确授权的私网或回环 IPv4。HTTP 明文可能被系统拦截，请勿传送敏感内容。当前目的地址{' '}
-              {url.split('?')[0].split('@').at(-1)}
-            </Body>
-            <Choice
-              options={['使用凭据', '无鉴权']}
-              value={auth ? '使用凭据' : '无鉴权'}
-              change={touch((v) => A(v === '使用凭据'))}
-            />
-          </>
-        )}
-        {auth && (
-          <Field
-            secret
-            label="个人凭据"
-            value={key}
-            change={touch(K)}
-            hint={p?.credential_ref ? '已设置，留空可沿用原端点凭据' : '仅发送至上面指定的服务'}
+          <input
+            ref={vpackFileInput}
+            type="file"
+            accept="application/json,.json"
+            style={{ display: 'none' }}
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              event.target.value = ''
+              if (!file) return
+              void file.text().then((txt) => vpack.importFromJsonText(txt)).catch(() => {})
+            }}
           />
         )}
-        <Fold title="超时与预算">
-          {!responses && (
-            <Choice
-              value={max ? 'max_tokens' : 'max_completion_tokens'}
-              options={['max_completion_tokens', 'max_tokens']}
-              change={touch((v) => X(v === 'max_tokens'))}
-            />
-          )}
-          {Object.entries(titles).map(([k, label]) => (
-            <Field
-              key={k}
-              label={label}
-              value={budget[k]}
-              keyboard="numeric"
-              change={touch((v) => B({ ...budget, [k]: v }))}
-            />
-          ))}
-          <Body muted>预算按用量或估算值控制，不等同于服务方账单上限。</Body>
-        </Fold>
-        <Btn label="保存服务配置" action={() => handle('save')} />
-      </View>
-      {!!message && <Body>{message}</Body>}
-      {p && (
-        <>
-          <Body muted>
-            {dirty
-              ? '修改后请先保存并重新检测。'
-              : '测试会发起多次小型合成请求，可能计费。仅文本成功时无法自动规划。'}
-          </Body>
+        <Btn
+          muted
+          disabled={vpack.busy}
+          label={
+            vpack.busy
+              ? '正在载入实拍图包…'
+              : vpack.hasPack
+                ? '替换本地实拍图包'
+                : '导入本地实拍图包'
+          }
+          action={() => {
+            if (Platform.OS === 'web') {
+              vpackFileInput.current?.click()
+            } else {
+              void vpack.importFromFile().catch(() => {})
+            }
+          }}
+        />
+        <Fold title="通过局域网链接拉取或管理缓存">
+          <Body muted>可在电脑端构建实拍图包后，经由局域网地址拉取到手机。</Body>
+          <Field
+            label="图包地址"
+            hint="http://192.168.1.x:8080/silver-visual-pack.json"
+            value={vpackUrl}
+            change={setVpackUrl}
+          />
           <Btn
             muted
-            disabled={!testing && (dirty || busy)}
-            label={testing ? '取消检测' : '检测连接与能力'}
-            action={() => (testing ? abort.current?.abort() : handle('test'))}
+            disabled={vpack.busy || !vpackUrl.trim()}
+            label="拉取并载入图包"
+            action={() => {
+              void vpack.importFromUrl(vpackUrl).catch(() => {})
+            }}
           />
-          {!dirty && report && (
-            <View style={s.box}>
-              {(Object.keys(tests) as (keyof typeof tests)[]).map((k) => (
-                <View key={k} style={s.spread}>
-                  <Body>{tests[k]}</Body>
-                  <Text style={{ color: report[k] === 'passed' ? C.green : C.accent }}>
-                    {statuses[report[k]]}
-                  </Text>
-                </View>
-              ))}
-              <Body muted>
-                {new Date(report.tested_at).toLocaleString()}　{report.probe_method}
-              </Body>
-              {[...report.limitations, ...report.errors].map((x, i) => (
-                <Body key={i} muted>
-                  {x}
-                </Body>
-              ))}
-            </View>
+          {vpack.hasPack && (
+            <Btn muted disabled={vpack.busy} label="清除本机实拍图包缓存" action={vpack.clearPack} />
           )}
-          <Fold title="移除凭据">
-            <Btn muted disabled={busy} label="删除本机凭据和连接配置" action={() => handle('delete')} />
-          </Fold>
-        </>
-      )}
-      <H>应用更新与资料数据包</H>
-      <Body muted>
-        当前应用 v{appVersion} ·{' '}
-        {catalogSpec.source === 'ota'
-          ? `已下载数据包 v${activeManifest.version}${catalogSpec.releaseTag ? ' (' + catalogSpec.releaseTag + ')' : ''}`
-          : `内置资料库 v${activeManifest.version}`}
-        （{activeManifest.counts.film} 胶片专题 · {activeManifest.sections.story} 篇故事 ·{' '}
-        {activeManifest.sections.packaging} 件包装档案）
-      </Body>
-      <Btn
-        muted
-        disabled={checkingUpdates || !!downloadStage}
-        label={checkingUpdates ? '正在检查 GitHub 更新…' : '检查 GitHub 更新与数据包'}
-        action={() => {
-          void handleCheckUpdates()
-        }}
-      />
-      {!!updateErr && <Body css={{ color: C.accent }}>{updateErr}</Body>}
-      {!!otaMsg && <Body css={{ color: C.green }}>{otaMsg}</Body>}
-      {downloadStage && (
-        <View testID="settings-ota-progress" style={s.box}>
-          <Body>
-            {downloadStage.stage === 'downloading'
-              ? `正在下载数据包… ${Math.min(
-                  100,
-                  Math.round((downloadStage.received / Math.max(1, downloadStage.total)) * 100),
-                )}%`
-              : downloadStage.stage === 'verifying'
-                ? '正在校验 SHA-256 与 SQLite 文件头…'
-                : '正在切换离线资料库…'}
-          </Body>
-        </View>
-      )}
-      {updateResult && (
-        <View testID="settings-update-result" style={[s.box, { gap: 10 }]}>
-          <View style={{ gap: 4 }}>
-            <Text style={[s.body, { fontWeight: '700' }]}>
-              {updateResult.app?.hasUpdate
-                ? `发现新版应用 · v${updateResult.app.version}`
-                : `应用已是最新版（v${appVersion}）`}
+        </Fold>
+        {!!vpack.status && <Body css={{ color: C.green }}>{vpack.status}</Body>}
+        {!!vpack.error && <Body css={{ color: C.accent }}>{vpack.error}</Body>}
+      </SettingsCard>
+
+      {/* Card 3: App Updates & Offline Catalog */}
+      <SettingsCard
+        icon={<Database size={15} color={PALETTE.ink} />}
+        kicker="CATALOG & UPDATES"
+        title="应用更新与离线资料库"
+      >
+        <View
+          testID="settings-catalog-manifest"
+          style={{
+            flexDirection: 'row',
+            gap: 8,
+          }}
+        >
+          <View
+            style={{
+              flex: 1,
+              backgroundColor: PALETTE.paperWarm,
+              borderRadius: 10,
+              borderWidth: 1,
+              borderColor: PALETTE.border,
+              padding: 10,
+              gap: 3,
+            }}
+          >
+            <Text style={TYPE.kicker}>应用版本</Text>
+            <Text style={{ fontFamily: FONT.mono, fontSize: 16, fontWeight: '800', color: PALETTE.ink }}>
+              v{appVersion}
             </Text>
-            {updateResult.app?.hasUpdate && updateResult.app.apkUrl && (
+          </View>
+          <View
+            style={{
+              flex: 1.7,
+              backgroundColor: PALETTE.paperWarm,
+              borderRadius: 10,
+              borderWidth: 1,
+              borderColor: PALETTE.border,
+              padding: 10,
+              gap: 3,
+            }}
+          >
+            <Text style={TYPE.kicker}>
+              离线资料库 v{activeManifest.version}
+              {catalogSpec.source === 'ota' ? ' · OTA' : ' · 内置'}
+            </Text>
+            <Text style={{ fontSize: 12.5, fontWeight: '700', color: PALETTE.ink }}>
+              {activeManifest.counts.film} 胶片 · {activeManifest.sections.story} 故事 ·{' '}
+              {activeManifest.sections.packaging} 包装
+            </Text>
+          </View>
+        </View>
+        <Btn
+          muted
+          disabled={checkingUpdates || !!downloadStage}
+          label={checkingUpdates ? '正在检查 GitHub 更新…' : '检查 GitHub 新版本与资料数据包'}
+          action={() => {
+            void handleCheckUpdates()
+          }}
+        />
+        {!!updateErr && <Body css={{ color: C.accent }}>{updateErr}</Body>}
+        {!!otaMsg && <Body css={{ color: C.green }}>{otaMsg}</Body>}
+        {downloadStage && (
+          <View testID="settings-ota-progress" style={s.box}>
+            <Body>
+              {downloadStage.stage === 'downloading'
+                ? `正在下载数据包… ${Math.min(
+                    100,
+                    Math.round((downloadStage.received / Math.max(1, downloadStage.total)) * 100),
+                  )}%`
+                : downloadStage.stage === 'verifying'
+                  ? '正在校验 SHA-256 与 SQLite 文件头…'
+                  : '正在切换离线资料库…'}
+            </Body>
+          </View>
+        )}
+        {updateResult && (
+          <View
+            testID="settings-update-result"
+            style={{
+              backgroundColor: PALETTE.paperWarm,
+              borderRadius: 10,
+              borderWidth: 1,
+              borderColor: PALETTE.border,
+              padding: 12,
+              gap: 10,
+            }}
+          >
+            <View style={{ gap: 4 }}>
+              <Text style={{ fontSize: 14, fontWeight: '700', color: PALETTE.ink }}>
+                {updateResult.app?.hasUpdate
+                  ? `发现新版应用 · v${updateResult.app.version}`
+                  : `应用已是最新版（v${appVersion}）`}
+              </Text>
+              {updateResult.app?.hasUpdate && updateResult.app.apkUrl && (
+                <>
+                  <Body muted>
+                    {updateResult.app.apkName}（
+                    {(updateResult.app.apkBytes / (1024 * 1024)).toFixed(1)} MiB）
+                  </Body>
+                  <Btn
+                    label="下载新版 Android APK"
+                    action={() => {
+                      void Linking.openURL(updateResult.app!.apkUrl!)
+                    }}
+                  />
+                </>
+              )}
+            </View>
+            <View style={[s.divider, { paddingTop: 10, gap: 6 }]}>
+              <Text style={{ fontSize: 14, fontWeight: '700', color: PALETTE.ink }}>
+                {!updateResult.dataPack
+                  ? '尚未发布独立资料数据包'
+                  : updateResult.dataPack.hasUpdate
+                    ? `发现新版资料数据包 · ${updateResult.dataPack.releaseTag}`
+                    : `离线资料库已是最新（${updateResult.dataPack.releaseTag}）`}
+              </Text>
+              {updateResult.dataPack && <Body muted>{updateResult.dataPack.summary}</Body>}
+              {updateResult.dataPack?.hasUpdate &&
+                (Platform.OS === 'web' ? (
+                  <Link title="前往 GitHub 下载数据包" url={updateResult.dataPack.htmlUrl} />
+                ) : (
+                  <Btn
+                    disabled={!!downloadStage}
+                    label="下载并切换最新数据包"
+                    action={() => {
+                      void handleInstallDataPack()
+                    }}
+                  />
+                ))}
+            </View>
+            <Link title="查看全部 GitHub 发布记录" url={GITHUB_RELEASES_WEB} />
+          </View>
+        )}
+        <Fold title="资料库明细、署名与重置">
+          <Text style={TYPE.caption}>
+            收录 {activeManifest.counts.film} 款胶片专题、{activeManifest.sections.story} 篇故事、
+            {activeManifest.sections.brand} 个品牌、{activeManifest.sections.packaging} 件包装档案与{' '}
+            {activeManifest.counts.raw} 条历史目录（{(activeManifest.bytes / (1024 * 1024)).toFixed(2)} MiB）
+          </Text>
+          {catalogSpec.source === 'ota' && (
+            <Btn muted disabled={!!downloadStage} label="恢复应用内置资料库" action={handleResetCatalog} />
+          )}
+          <Body muted>{catalog.attribution().replace(/^#+ /gm, '')}</Body>
+          <Link title="Dxdatabase" url="https://github.com/dxdatabase/Open-source-film-database" />
+          <Link title="CC BY-SA 4.0" url="https://creativecommons.org/licenses/by-sa/4.0/" />
+        </Fold>
+      </SettingsCard>
+
+      {/* Card 4: Personal Backup & Optional AI Model */}
+      <SettingsCard
+        icon={<HardDrive size={15} color={PALETTE.ink} />}
+        kicker="DATA & AI"
+        title="个人档案与 AI 服务"
+      >
+        <View style={{ gap: 8 }}>
+          <Text style={TYPE.caption}>
+            所有胶卷记录、工艺手稿与冲后档案均保存在本机；导出 JSON 不含外部模型凭据。
+          </Text>
+          <Btn
+            muted
+            label="导出个人档案备份（JSON）"
+            action={() =>
+              exportJournal(j)
+                .then(() => EX('已生成导出文件，请妥善保存'))
+                .catch(() => EX('导出未完成'))
+            }
+          />
+          {!!exp && <Body css={{ color: C.green }}>{exp}</Body>}
+        </View>
+
+        <Fold title="从 JSON 备份恢复个人档案">
+          <Body muted>仅恢复档案与常用预设，不导入外部模型凭据。已有不可变历史记录若冲突将自动中止。</Body>
+          {Platform.OS === 'web' && (
+            <>
+              <input
+                ref={fileInput}
+                type="file"
+                accept="application/json,.json"
+                style={{ display: 'none' }}
+                onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  event.target.value = ''
+                  if (!file) return
+                  void file.text().then(runImport, () => setImportMsg('无法读取所选文件'))
+                }}
+              />
+              <Btn muted label="选择档案 JSON 文件导入" action={() => fileInput.current?.click()} />
+            </>
+          )}
+          <Field
+            label="粘贴导出的 JSON 内容"
+            hint='{"schema":"silver-notes/1",...}'
+            value={importText}
+            change={setImportText}
+            multi
+            maxLength={500000}
+          />
+          <Btn
+            muted
+            disabled={!importText.trim()}
+            label="校验并导入 JSON"
+            action={() => runImport(importText)}
+          />
+          {!!importMsg && <Body>{importMsg}</Body>}
+        </Fold>
+
+        <Fold
+          title="个人 AI 模型服务"
+          badge={providerBadge}
+          badgeTone={providerBadgeTone}
+        >
+          <View style={[s.row, { gap: 6 }]}>
+            <Cpu size={14} color={PALETTE.hint} />
+            <Text style={[TYPE.caption, { flex: 1 }]}>
+              浏览、手稿规划、离线旁白与计时均无需配置模型。如需 AI 定制陪冲旁白或辅助查证，可接入自己的 OpenAI 兼容接口。
+            </Text>
+          </View>
+          <View pointerEvents={busy ? 'none' : 'auto'} style={s.stack}>
+            <Choice
+              value={responses ? 'Responses' : 'Chat Completions'}
+              options={['Chat Completions', 'Responses']}
+              change={touch((v) => R(v === 'Responses'))}
+            />
+            <Field label="服务名称" value={name} change={touch(N)} />
+            <Field label="API 地址" hint="https://…/v1" value={url} change={touch(U)} />
+            <Field label="模型名称" hint="服务提供的模型 ID" value={model} change={touch(M)} />
+            <Choice
+              value={local ? '可信局域网' : '公网 HTTPS'}
+              options={['公网 HTTPS', '可信局域网']}
+              change={touch((v) => {
+                L(v === '可信局域网')
+                A(true)
+              })}
+            />
+            {local && (
               <>
-                <Body muted>
-                  {updateResult.app.apkName}（
-                  {(updateResult.app.apkBytes / (1024 * 1024)).toFixed(1)} MiB）
+                <Body css={{ color: C.accent }}>
+                  仅限明确授权的私网或回环 IPv4。HTTP 明文可能被系统拦截，请勿传送敏感内容。当前目的地址{' '}
+                  {url.split('?')[0].split('@').at(-1)}
                 </Body>
-                <Btn
-                  label="下载新版 Android APK"
-                  action={() => {
-                    void Linking.openURL(updateResult.app!.apkUrl!)
-                  }}
+                <Choice
+                  options={['使用凭据', '无鉴权']}
+                  value={auth ? '使用凭据' : '无鉴权'}
+                  change={touch((v) => A(v === '使用凭据'))}
                 />
               </>
             )}
-          </View>
-          <View style={[s.divider, { paddingTop: 10, gap: 6 }]}>
-            <Text style={[s.body, { fontWeight: '700' }]}>
-              {!updateResult.dataPack
-                ? '尚未发布独立资料数据包'
-                : updateResult.dataPack.hasUpdate
-                  ? `发现新版资料数据包 · ${updateResult.dataPack.releaseTag}`
-                  : `离线资料库已是最新（${updateResult.dataPack.releaseTag}）`}
-            </Text>
-            {updateResult.dataPack && <Body muted>{updateResult.dataPack.summary}</Body>}
-            {updateResult.dataPack?.hasUpdate &&
-              (Platform.OS === 'web' ? (
-                <Link title="前往 GitHub 下载数据包" url={updateResult.dataPack.htmlUrl} />
-              ) : (
-                <Btn
-                  disabled={!!downloadStage}
-                  label="下载并切换最新数据包"
-                  action={() => {
-                    void handleInstallDataPack()
-                  }}
+            {auth && (
+              <Field
+                secret
+                label="个人凭据"
+                value={key}
+                change={touch(K)}
+                hint={p?.credential_ref ? '已设置，留空可沿用原端点凭据' : '仅发送至上面指定的服务'}
+              />
+            )}
+            <Fold title="超时与预算">
+              {!responses && (
+                <Choice
+                  value={max ? 'max_tokens' : 'max_completion_tokens'}
+                  options={['max_completion_tokens', 'max_tokens']}
+                  change={touch((v) => X(v === 'max_tokens'))}
+                />
+              )}
+              {Object.entries(titles).map(([k, label]) => (
+                <Field
+                  key={k}
+                  label={label}
+                  value={budget[k]}
+                  keyboard="numeric"
+                  change={touch((v) => B({ ...budget, [k]: v }))}
                 />
               ))}
+              <Body muted>预算按用量或估算值控制，不等同于服务方账单上限。</Body>
+            </Fold>
+            <Btn label="保存服务配置" action={() => handle('save')} />
           </View>
-          <Link title="查看全部 GitHub 发布记录" url={GITHUB_RELEASES_WEB} />
-        </View>
-      )}
-      {catalogSpec.source === 'ota' && (
-        <Fold title="恢复内置资料库">
-          <Body muted>移除已下载的数据包，回退至安装包自带的离线资料库。个人记录不受影响。</Body>
-          <Btn muted disabled={!!downloadStage} label="恢复内置资料库" action={handleResetCatalog} />
+          {!!message && <Body>{message}</Body>}
+          {p && (
+            <>
+              <Body muted>
+                {dirty
+                  ? '修改后请先保存并重新检测。'
+                  : '测试会发起多次小型合成请求，可能计费。仅文本成功时无法自动规划。'}
+              </Body>
+              <Btn
+                muted
+                disabled={!testing && (dirty || busy)}
+                label={testing ? '取消检测' : '检测连接与能力'}
+                action={() => (testing ? abort.current?.abort() : handle('test'))}
+              />
+              {!dirty && report && (
+                <View style={s.box}>
+                  {(Object.keys(tests) as (keyof typeof tests)[]).map((k) => (
+                    <View key={k} style={s.spread}>
+                      <Body>{tests[k]}</Body>
+                      <Text style={{ color: report[k] === 'passed' ? C.green : C.accent }}>
+                        {statuses[report[k]]}
+                      </Text>
+                    </View>
+                  ))}
+                  <Body muted>
+                    {new Date(report.tested_at).toLocaleString()}　{report.probe_method}
+                  </Body>
+                  {[...report.limitations, ...report.errors].map((x, i) => (
+                    <Body key={i} muted>
+                      {x}
+                    </Body>
+                  ))}
+                </View>
+              )}
+              <Fold title="移除凭据">
+                <Btn muted disabled={busy} label="删除本机凭据和连接配置" action={() => handle('delete')} />
+              </Fold>
+            </>
+          )}
         </Fold>
-      )}
-      <Fold title="资料版本与署名">
-        <View testID="settings-catalog-manifest" style={[s.box, { gap: 6 }]}>
-          <Text style={[s.body, { fontWeight: '700' }]}>
-            离线资料库 · v{activeManifest.version}
-            {catalogSpec.source === 'ota' ? '（已更新数据包）' : '（内置）'}
-          </Text>
-          <Body muted>
-            收录 {activeManifest.counts.film} 款胶片专题、{activeManifest.sections.story} 篇故事、
-            {activeManifest.sections.brand} 个品牌、{activeManifest.sections.packaging} 件包装档案与{' '}
-            {activeManifest.counts.raw} 条历史目录
-          </Body>
-          <Text style={[s.meta, { letterSpacing: 0 }]}>
-            {catalogSpec.databaseName} · {(activeManifest.bytes / (1024 * 1024)).toFixed(2)} MiB
-          </Text>
-        </View>
-        <Body>{catalog.attribution().replace(/^#+ /gm, '')}</Body>
-        <Link title="Dxdatabase" url="https://github.com/dxdatabase/Open-source-film-database" />
-        <Link title="CC BY-SA 4.0" url="https://creativecommons.org/licenses/by-sa/4.0/" />
-      </Fold>
+      </SettingsCard>
     </Page>
   )
 }

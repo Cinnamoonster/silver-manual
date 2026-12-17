@@ -170,12 +170,19 @@ function Modes({ mode, change }: { mode: VoiceMode; change: (mode: VoiceMode) =>
     </View>
   )
 }
-export function VoiceCheck({ onCheck }: { onCheck?: (caps: Capabilities) => void } = {}) {
+export function VoiceCheck({
+  onCheck,
+  tone = 'dark',
+}: {
+  onCheck?: (caps: Capabilities) => void
+  tone?: 'dark' | 'light'
+} = {}) {
   const [caps, set] = useState<Capabilities>()
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState('')
   const [listening, setListening] = useState(false)
   const mounted = React.useRef(true)
+  const light = tone === 'light'
   function tryMic() {
     if (listening) {
       device.cancel()
@@ -227,9 +234,26 @@ export function VoiceCheck({ onCheck }: { onCheck?: (caps: Capabilities) => void
     }
   }, [])
   return (
-    <View style={ui.panel}>
-      <Text style={ui.label}>语音与提醒</Text>
-      <Text style={ui.body}>{caps?.summary ?? '正在检测本机能力'}</Text>
+    <View
+      style={
+        light
+          ? {
+              padding: 12,
+              gap: 8,
+              borderRadius: 10,
+              backgroundColor: '#FAF9F5',
+              borderWidth: 1,
+              borderColor: '#E4E0D6',
+            }
+          : ui.panel
+      }
+    >
+      <Text style={light ? { fontSize: 12, fontWeight: '700', color: '#64625B' } : ui.label}>
+        本机语音与提醒能力
+      </Text>
+      <Text style={light ? { fontSize: 13.5, lineHeight: 20, color: '#181A18' } : ui.body}>
+        {caps?.summary ?? '正在检测本机能力'}
+      </Text>
       {device.native && (
         <View style={ui.row}>
           <Button label="授权并检测" disabled={busy || listening} onPress={() => check(true)} />
@@ -241,9 +265,13 @@ export function VoiceCheck({ onCheck }: { onCheck?: (caps: Capabilities) => void
           {!!caps?.listen && <Button label={listening ? '停止试说' : '试说口令'} onPress={tryMic} />}
         </View>
       )}
-      {!!result && <Text style={ui.hint}>{result} · 请自行确认是否听清</Text>}
-      <Text style={ui.hint}>
-        请保持前台。锁屏和后台可能延迟或中断提示。装片时请把手机放在遮光环境外，系统通知可能点亮屏幕。
+      {!!result && (
+        <Text style={light ? { fontSize: 12.5, lineHeight: 18, color: '#64625B' } : ui.hint}>
+          {result} · 请自行确认是否听清
+        </Text>
+      )}
+      <Text style={light ? { fontSize: 12, lineHeight: 18, color: '#64625B' } : ui.hint}>
+        陪冲时请保持前台运行；装片入罐前请开启「全黑装片保护」或将手机放在遮光环境外。
       </Text>
     </View>
   )
