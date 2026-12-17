@@ -166,7 +166,7 @@ export function Presets({ journal: j, back }: { journal: Journal; back: () => vo
   const tabs: [Tab, string][] = [
     ['recipes', '我的配方 ' + recipes.length],
     ['equipment', '常用设备 ' + equipmentList.length],
-    ['chemicals', '常用药液 ' + chemicalList.length],
+    ['chemicals', '常用药液 ' + (chemicalList.length + kits.length)],
   ]
 
   return (

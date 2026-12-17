@@ -1430,12 +1430,29 @@ export type ManuscriptState = {
   boundKitId?: string
 }
 
-export function defaultManuscript(profile: FilmProfile): ManuscriptState {
+export function defaultManuscript(
+  profile: FilmProfile,
+  catalogDevTimes?: ReferenceDevTime[],
+): ManuscriptState {
   const { defaultTemplateId } = rankProcessesForFilm(profile)
   const tpl = PROCESS_TEMPLATES.find((t) => t.id === defaultTemplateId) ?? PROCESS_TEMPLATES[0]!
+  let developerId = BW_DEVELOPERS[0]!.id
+  if (tpl.supportsDeveloperPicker && catalogDevTimes?.length) {
+    const firstMatches = matchCatalogDevTime(
+      catalogDevTimes,
+      BW_DEVELOPERS[0]!.name,
+      BW_DEVELOPERS[0]!.dilution,
+    )
+    if (!firstMatches) {
+      const matched = BW_DEVELOPERS.find((d) =>
+        Boolean(matchCatalogDevTime(catalogDevTimes, d.name, d.dilution)),
+      )
+      if (matched) developerId = matched.id
+    }
+  }
   return {
     templateId: tpl.id,
-    developerId: BW_DEVELOPERS[0]!.id,
+    developerId,
     pushStops: 0,
     waterTempC: tpl.defaultTempC,
     applyTempComp: false,
@@ -1683,14 +1700,23 @@ function matchCatalogDevTime(
     .toLowerCase()
     .split(/[^a-z0-9-]+/)
     .filter((t) => t.length >= 2 && t !== 'kodak' && t !== 'ilford')
+  const expandedTokens = new Set(devTokens)
+  if (expandedTokens.has('d-76') || expandedTokens.has('d76')) {
+    expandedTokens.add('id-11')
+    expandedTokens.add('id11')
+  }
+  if (expandedTokens.has('id-11') || expandedTokens.has('id11')) {
+    expandedTokens.add('d-76')
+    expandedTokens.add('d76')
+  }
   const targetDil = norm(dilution)
   return catalogDevTimes.find((dt) => {
     if (dt.process !== 'bw' || !Number.isFinite(dt.seconds) || dt.seconds <= 0) return false
     const dtDev = dt.developer.toLowerCase()
-    const devMatch = devTokens.some((tok) => dtDev.includes(tok))
+    const devMatch = [...expandedTokens].some((tok) => dtDev.includes(tok))
     if (!devMatch) return false
     const dtDil = norm(dt.dilution)
-    if (targetDil === '原液' || targetDil === '') {
+    if (dilution.includes('原液') || targetDil === 'stock' || targetDil === '') {
       return dt.dilution.includes('原液') || dtDil === 'stock' || dtDil === '10'
     }
     return dtDil === targetDil
@@ -1716,7 +1742,7 @@ export function resolveBaseDevInfo(
   const catalogHit = matchCatalogDevTime(catalogDevTimes, dev.name, dev.dilution)
   if (catalogHit) {
     return {
-      bathName: `${dev.name} (${dev.dilution})`,
+      bathName: `${catalogHit.developer} (${catalogHit.dilution})`,
       baseSeconds: Math.round(catalogHit.seconds),
       referenceNote: `${catalogHit.source_note} · ${catalogHit.temp_c}°C ${formatDurationCompact(catalogHit.seconds)}`,
       exactMatch: true,

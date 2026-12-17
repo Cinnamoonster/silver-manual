@@ -157,7 +157,7 @@ export function Prepare(props: Props) {
   )
   const filmProfile = useMemo(() => classifyFilm(roll, linkedArticle), [roll, linkedArticle])
   const [manuscript, setManuscript] = useState<ManuscriptState>(
-    () => j.read('manuscript', roll.id) ?? defaultManuscript(filmProfile),
+    () => j.read('manuscript', roll.id) ?? defaultManuscript(filmProfile, linkedArticle?.devTimes),
   )
   const [strictLab, setStrictLab] = useState<boolean>(() => Boolean(j.read('prefs')?.strictLab))
   const [narrationTone, setNarrationTone] = useState<NarrationTone>(

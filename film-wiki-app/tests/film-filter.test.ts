@@ -7,7 +7,7 @@ import {
   filterFilms,
   formatProductionStatusBadge,
 } from '../src/filmFilter'
-import { classifyFilm, resolveBaseDevInfo, PROCESS_TEMPLATES } from '../src/processLibrary'
+import { classifyFilm, defaultManuscript, resolveBaseDevInfo, PROCESS_TEMPLATES } from '../src/processLibrary'
 
 const sampleFilms: Summary[] = [
   {
@@ -108,4 +108,21 @@ test('resolveBaseDevInfo prefers catalog devTimes over hardcoded defaults when a
   assert.equal(info.exactMatch, true)
   assert.equal(info.baseSeconds, 660)
   assert.ok(info.referenceNote.includes('ILFORD FP4 Plus 官方技术表'))
+
+  const id11Stock = [
+    {
+      process: 'bw' as const,
+      developer: 'ILFORD ID-11',
+      dilution: '原液',
+      temp_c: 20,
+      seconds: 510,
+      source_note: 'ILFORD 黑白卷片显影表 · 按标称速度',
+    },
+  ]
+  const ms = defaultManuscript(profile, id11Stock)
+  assert.equal(ms.developerId, 'd76-stock')
+  const stockInfo = resolveBaseDevInfo(bwTpl, profile, ms.developerId, id11Stock)
+  assert.equal(stockInfo.baseSeconds, 510)
+  assert.equal(stockInfo.exactMatch, true)
+  assert.ok(stockInfo.bathName.includes('ID-11'))
 })
