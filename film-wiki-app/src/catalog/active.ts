@@ -10,9 +10,9 @@ import manifestJson from './manifest.json'
 export type CatalogManifest = typeof manifestJson
 
 export const CATALOG_MANIFEST: CatalogManifest = manifestJson
-export const ACTIVE_CATALOG_DATABASE = "silver-catalog-v3-ee7baf36.db" as const
+export const ACTIVE_CATALOG_DATABASE = "silver-catalog-v4-f321867f.db" as const
 export const ACTIVE_CATALOG_ASSET = {
-  assetId: require("../../assets/catalog-v3.db"),
+  assetId: require("../../assets/catalog-v4.db"),
 } as const
 export const ACTIVE_CATALOG = {
   databaseName: ACTIVE_CATALOG_DATABASE,
