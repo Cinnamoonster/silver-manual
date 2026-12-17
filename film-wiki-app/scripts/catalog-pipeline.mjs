@@ -162,6 +162,26 @@ function inspectDatabase(filePath) {
   }
 }
 
+function validateFilm(id, { status, dev_times: times }, errors) {
+  const nonempty = value => typeof value === 'string' && value.trim().length > 0
+  const year = status?.discontinued_year
+  const expiry = status?.latest_known_expiry
+  if (!['active', 'discontinued', 'revived', 'unknown'].includes(status?.state) ||
+      !nonempty(status?.note) ||
+      !(year === null || (Number.isInteger(year) && year >= 1800 && year <= new Date().getFullYear())) ||
+      !(expiry === null || (typeof expiry === 'string' && /^\d{4}(?:–\d{4})?$/.test(expiry))) ||
+      (status?.state === 'active' && (year !== null || expiry !== null))) {
+    errors.push(`Invalid film status on ${id}`)
+  }
+  if (!Array.isArray(times) || times.some(t =>
+    !['bw', 'c41', 'e6', 'ecn2'].includes(t?.process) ||
+    !Number.isInteger(t.seconds) || t.seconds <= 0 ||
+    !Number.isFinite(t.temp_c) || t.temp_c < 10 || t.temp_c > 50 ||
+    ![t.developer, t.dilution, t.source_note].every(nonempty))) {
+    errors.push(`Invalid dev_times on ${id}`)
+  }
+}
+
 function validateDatabase(filePath, info) {
   const errors = []
   const warnings = []
@@ -222,6 +242,9 @@ function validateDatabase(filePath, info) {
     )
     const linkMap = new Map()
     const assertionIdsByEntry = new Map()
+    const brands = new Set()
+    const films = []
+    let timedFilms = 0
 
     const rows = db
       .prepare(
@@ -261,8 +284,16 @@ function validateDatabase(filePath, info) {
       }
 
       if (detail) {
+        if (info.version >= 4 && row.kind === 'film') {
+          films.push(id)
+          validateFilm(id, detail, errors)
+          if (detail.dev_times?.length) timedFilms++
+        }
+        if (row.kind === 'source' && tags[0] === SECTION_TAGS.brand) brands.add(id)
         const factIds = new Set()
-        for (const f of detail.facts ?? []) factIds.add(f.assertion_id)
+        for (const f of detail.facts ?? []) {
+          if (f.assertion?.id === f.assertion_id) factIds.add(f.assertion_id)
+        }
         assertionIdsByEntry.set(id, factIds)
 
         if (row.kind === 'source' && tags[0] === SECTION_TAGS.story) {
@@ -297,6 +328,16 @@ function validateDatabase(filePath, info) {
       }
     }
 
+    if (info.version >= 4) {
+      if (films.length < 100 || timedFilms < 45) errors.push('Insufficient v4 film or dev_times coverage')
+      for (const id of films) {
+        if (!linkMap.get(id)?.some(l => brands.has(l.id) && l.relation === 'context' &&
+            l.label === '所属品牌' && l.scope === '所属制造商/品牌档案')) {
+          errors.push(`Missing brand link on ${id}`)
+        }
+      }
+    }
+
     // Reciprocity & evidence resolution
     for (const [id, links] of linkMap.entries()) {
       for (const l of links) {
@@ -306,8 +347,16 @@ function validateDatabase(filePath, info) {
         } else if (reciprocal.relation !== l.relation || reciprocal.direction === l.direction) {
           errors.push(`Mismatched reciprocal link metadata: ${id} <-> ${l.id}`)
         }
+        if (info.version >= 4 && reciprocal &&
+            JSON.stringify(l.evidence_ids) !== JSON.stringify(reciprocal.evidence_ids)) {
+          errors.push(`Mismatched reciprocal evidence: ${id} <-> ${l.id}`)
+        }
+        if (!Array.isArray(l.evidence_ids)) continue
         for (const eid of l.evidence_ids) {
           const owner = String(eid).split(':')[0]
+          if (info.version >= 4 && !assertionIdsByEntry.get(owner)?.has(eid)) {
+            errors.push(`Missing non-raw assertion ${eid} on link ${id} -> ${l.id}`)
+          }
           if (!allIds.has(owner)) {
             errors.push(`Evidence owner missing for ${eid} on link ${id} -> ${l.id}`)
           }
