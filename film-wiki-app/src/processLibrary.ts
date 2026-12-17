@@ -24,7 +24,10 @@ export type FilmProfile = {
 export type PushRule =
   | { kind: 'bw-factor' }
   | { kind: 'seconds-per-stop'; pushSec: number; pullSec: number }
+  | { kind: 'delta-table'; deltas: Record<number, number> }
   | { kind: 'none' }
+
+export type ExpiredStrategy = 'overexpose-only' | 'overexpose-and-pull'
 
 export type AgitationPatternId =
   | 'ilford-standard'
@@ -327,7 +330,7 @@ export const PROCESS_TEMPLATES: ProcessTemplate[] = [
     supportsRollExhaustion: true,
     defaultRemjetPrewash: false,
     defaultAgitation: 'c41-gentle',
-    pushRule: { kind: 'seconds-per-stop', pushSec: 30, pullSec: 25 },
+    pushRule: { kind: 'delta-table', deltas: { [-2]: -60, [-1]: -30, 0: 0, 1: 30, 2: 60, 3: 90 } },
     preferredClasses: ['c41', 'c41-bw'],
     compatibleClasses: ['c41', 'c41-bw', 'unknown'],
     steps: [
@@ -409,7 +412,7 @@ export const PROCESS_TEMPLATES: ProcessTemplate[] = [
     supportsRollExhaustion: true,
     defaultRemjetPrewash: false,
     defaultAgitation: 'c41-gentle',
-    pushRule: { kind: 'seconds-per-stop', pushSec: 120, pullSec: 105 },
+    pushRule: { kind: 'delta-table', deltas: { [-2]: -180, [-1]: -120, 0: 0, 1: 120, 2: 270, 3: 450 } },
     preferredClasses: ['e6'],
     compatibleClasses: ['e6', 'unknown'],
     steps: [
@@ -1111,6 +1114,13 @@ export function parseNominalIso(text: string): number | null {
     const n = Number(m[1])
     if (n >= 6 && n <= 6400) return n
   }
+  const stockCode = /\b(?:E|RVP|RDP|RAP|PRO|SUPERIA|PORTRA|GOLD|ULTRAMAX|HP5|FP4)?(50|64|100|125|160|200|250|400|500|800|1600|3200)(?:VS|GX|G|SW|F|H|C|S|Z|D|T|TX)?\b/i.exec(
+    text,
+  )
+  if (stockCode) {
+    const n = Number(stockCode[1])
+    if (n >= 6 && n <= 6400) return n
+  }
   const fallback = /\b(20|25|50|64|80|100|125|160|200|250|320|400|500|800|1600|3200)\b/.exec(text)
   return fallback ? Number(fallback[1]) : null
 }
@@ -1214,7 +1224,9 @@ export function classifyFilm(roll: Roll, article?: Summary | null): FilmProfile 
     id === 'film-velvia-rvp50' ||
     id === 'film-sakura-natural' ||
     id.startsWith('fuji05-fujichrome-') ||
-    /fujichrome|ektachrome|velvia|provia|astia|sensia|彩色反转|正片|e-?6/i.test(hay)
+    /fujichrome|ektachrome|velvia|provia|astia|sensia|elite\s*chrome|agfachrome|\be100(?:vs|g|gx|sw)?\b|\be200\b|彩色反转|正片|e-?6/i.test(
+      hay,
+    )
   ) {
     return {
       filmClass: 'e6',
@@ -1341,6 +1353,10 @@ export function applyPushPull(baseSeconds: number, stops: number, rule: PushRule
     }
     return roundTo5s(baseSeconds * (factors[clamped] ?? 1))
   }
+  if (rule.kind === 'delta-table') {
+    const delta = rule.deltas[clamped] ?? 0
+    return Math.max(45, Math.round(baseSeconds + delta))
+  }
   const delta = clamped > 0 ? clamped * rule.pushSec : clamped * rule.pullSec
   return Math.max(30, Math.round(baseSeconds + delta))
 }
@@ -1408,6 +1424,9 @@ export type ManuscriptState = {
   kitRollCount: number
   stepOverrides: Record<string, ManuscriptStepOverride>
   photographerNote: string
+  expiredMode?: boolean
+  expiredOverexposeStops?: number
+  expiredStrategy?: ExpiredStrategy
 }
 
 export function defaultManuscript(profile: FilmProfile): ManuscriptState {
@@ -1425,6 +1444,144 @@ export function defaultManuscript(profile: FilmProfile): ManuscriptState {
     kitRollCount: 1,
     stepOverrides: {},
     photographerNote: '',
+    expiredMode: false,
+    expiredOverexposeStops: 2,
+    expiredStrategy: profile.filmClass === 'e6' ? 'overexpose-and-pull' : 'overexpose-only',
+  }
+}
+
+export function overexposedEi(nominalIso: number | null, overexposeStops: number): number | null {
+  if (!nominalIso || !Number.isFinite(nominalIso) || nominalIso <= 0) return null
+  const raw = nominalIso / Math.pow(2, Math.max(0, overexposeStops))
+  return raw >= 10 ? Math.round(raw) : Math.round(raw * 10) / 10
+}
+
+export type PushPullGuidance = {
+  badge: string
+  headline: string
+  shootingRule: string
+  devEffect: string
+  visualEffects: string[]
+  caution: string
+}
+
+export function describePushPullGuidance(
+  template: ProcessTemplate,
+  profile: FilmProfile,
+  manuscript: ManuscriptState,
+  baseDevSeconds: number,
+  finalDevSeconds: number | null,
+): PushPullGuidance {
+  const stops = manuscript.pushStops
+  const iso = profile.nominalIso
+  const baseStr = formatDurationCompact(baseDevSeconds)
+  const finalStr = formatDurationCompact(finalDevSeconds)
+  const delta = finalDevSeconds !== null ? finalDevSeconds - baseDevSeconds : 0
+  const devName = template.id === 'std-e6' || template.id === 'comm-c41-e6' ? '第一显影' : '主显影'
+  const devEffect =
+    delta === 0
+      ? `${devName}维持标准 ${baseStr}，其余各浴不变`
+      : `${devName} ${baseStr} → ${finalStr}（${delta > 0 ? '延长 +' : '缩短 '}${Math.abs(delta)} 秒），停显/漂定/水洗不变`
+
+  if (manuscript.expiredMode) {
+    const over = Math.max(1, Math.min(3, manuscript.expiredOverexposeStops ?? 2))
+    const shotHint = overexposedEi(iso, over)
+    const shotText =
+      iso && shotHint
+        ? `标称 ISO ${iso}，拍摄时按 EI ${shotHint} 测光（过曝 +${over} 档，进光量 ×${Math.pow(2, over)}）`
+        : `拍摄时相对标称过曝 +${over} 档（进光量 ×${Math.pow(2, over)}）`
+
+    if (manuscript.expiredStrategy === 'overexpose-and-pull') {
+      const pullLabel = stops < 0 ? `拉冲 ${stops} 档` : '尚未设拉冲减档'
+      return {
+        badge: `过期卷修正 · 过曝+${over} / 冲洗${stops}`,
+        headline: `降感拍摄 + 缩短显影：既盖过底灰，又防高光冲白`,
+        shootingRule: `${shotText}；冲洗端对应设「${pullLabel}」`,
+        devEffect,
+        visualEffects: [
+          '多给的光线把有效影像抬高到陈旧灰雾（Base Fog）之上，暗部不再发灰发空',
+          '缩短显影把多拍进来的高光密度压回正常区间（反转片如 E100VS 若不拉冲会整片过曝死白）',
+          '显影时间变短同时抑制过期乳剂的化学灰雾与偏红/偏品红底色，画面更干净通透',
+        ],
+        caution:
+          template.id === 'std-e6'
+            ? 'E-6 拉冲会略微降低最大黑位（Dmax）与饱和度；首显变短后，入液与排液秒数误差占比变大，请提前备好停显温水。'
+            : '拉冲会让整体反差略柔；过期卷受保存温湿度影响大，建议冲后记下本卷观感作为同批次校准依据。',
+      }
+    }
+
+    return {
+      badge: `过期卷修正 · 过曝+${over} / 标准冲洗`,
+      headline: `降感多给光 + 正常冲洗（彩色/黑白负片常用「十年一档」法）`,
+      shootingRule: `${shotText}；冲洗端保持「标准 0 档」不减时`,
+      devEffect,
+      visualEffects: [
+        '靠多给光线把影像信号推离底灰层，挽回过期负片暗部发绿/发灰、颗粒粗糙的问题',
+        '负片高光宽容度极广，过曝 1–2 档走标准冲洗通常不会死白，还能保住正常反差与色彩饱和度',
+      ],
+      caution:
+        profile.filmClass === 'e6' || template.id === 'std-e6'
+          ? '注意：你当前是反转片（E-6）！反转片高光极易过曝死白，若已按低 EI 过曝拍摄，通常应切到「过曝 + 拉冲减档」而非正常冲洗。'
+          : '若胶卷过期超 15 年且出现严重灰雾，也可以尝试切到「过曝 + 拉冲 -1 档」进一步压灰雾。',
+    }
+  }
+
+  if (stops > 0) {
+    const targetEi = effectivePushEi(iso, stops)
+    return {
+      badge: `迫冲 PUSH +${stops}`,
+      headline: `欠曝换快门 + 延长显影补回密度`,
+      shootingRule:
+        iso && targetEi
+          ? `标称 ISO ${iso}，拍摄时按 EI ${targetEi} 测光（欠曝 ${stops} 档，方便暗光手持）`
+          : `拍摄时按高于标称 ${stops} 档的 EI 测光（欠曝 ${stops} 档）`,
+      devEffect,
+      visualEffects: [
+        '反差明显增强，高光更亮、暗部更容易沉为纯黑（适合夜景、街拍与舞台）',
+        '银盐颗粒感会变粗，暗部阴影细节无法凭空补回，测光时尽量照顾中灰与亮部',
+        template.color === '彩色'
+          ? '彩色胶片大幅迫冲（+2 以上）可能出现轻微暗部偏色或高光发黄'
+          : '黑白胶片如 HP5 / Tri-X 迫冲 +1 至 +2 档宽容度极佳，层次硬朗有张力',
+      ],
+      caution:
+        stops >= 2
+          ? `迫冲 +${stops} 档高光密度上升快，搅拌保持轻柔均匀，切忌过度剧烈摇晃导致高光死白。`
+          : '迫冲 +1 档通常非常稳健，是日常暗光最安全的提速手段。',
+    }
+  }
+
+  if (stops < 0) {
+    const abs = Math.abs(stops)
+    const targetEi = effectivePushEi(iso, stops)
+    return {
+      badge: `拉冲 PULL ${stops}`,
+      headline: `过曝吃暗部 + 缩短显影压柔高光`,
+      shootingRule:
+        iso && targetEi
+          ? `标称 ISO ${iso}，拍摄时按 EI ${targetEi} 测光（过曝 +${abs} 档）`
+          : `拍摄时相对标称过曝 +${abs} 档`,
+      devEffect,
+      visualEffects: [
+        '画面反差变柔、明暗过渡更细腻，大晴天高光不易过曝死白',
+        '颗粒更细、暗部层次更丰富，也常用于过期卷抑制灰雾与偏色',
+      ],
+      caution:
+        template.id === 'std-e6'
+          ? `E-6 拉冲 ${stops} 档会明显缩短首显时长，请精准把控 38.0°C 液温与倒液速度。`
+          : '拉冲会略微降低画面明快反差，扫片时可按需微调黑位与对比度。',
+    }
+  }
+
+  return {
+    badge: '标准冲洗 0 EV',
+    headline: '按原厂设定均衡还原反差、颗粒与色彩',
+    shootingRule: iso ? `按标称 ISO ${iso} 正常测光拍摄` : '按胶片标称感光度正常测光拍摄',
+    devEffect,
+    visualEffects: [
+      '保留胶片原厂设计的反差曲线、颗粒细腻度与色彩平衡',
+      '如果是过期卷，或暗光欠曝 / 强光过曝拍摄，可点选上方「过期卷修正」或增减档位',
+    ],
+    caution: '标准参数最稳妥；首次尝试一款新胶片时建议先用标准 0 档建立基准。',
   }
 }
 
@@ -1681,6 +1838,11 @@ export function compileManuscriptToRecipe(
   profile: FilmProfile,
 ): Recipe {
   const { template, baseDevInfo, steps } = resolveManuscriptSteps(manuscript, profile)
+  const expiredPrefix = manuscript.expiredMode
+    ? ` · 过期修正${
+        manuscript.expiredOverexposeStops ? `(+${manuscript.expiredOverexposeStops}曝)` : ''
+      }`
+    : ''
   const pushTag =
     manuscript.pushStops > 0
       ? ` · 迫冲 +${manuscript.pushStops}`
@@ -1688,7 +1850,7 @@ export function compileManuscriptToRecipe(
         ? ` · 拉冲 ${manuscript.pushStops}`
         : ''
   const devTag = template.supportsDeveloperPicker ? ` · ${baseDevInfo.bathName}` : ''
-  const title = `${template.shortTitle}${devTag}${pushTag}`
+  const title = `${template.shortTitle}${devTag}${expiredPrefix}${pushTag}`
 
   const cleanSteps: Step[] = steps.map(
     ({ key: _k, isPrimaryDev: _p, isStageZero: _z, computedDuration_s: _c, ...rest }) => rest,
@@ -1709,7 +1871,15 @@ export function compileManuscriptToRecipe(
     material: roll.fields.revision || roll.name,
     method: template.method,
     process: template.title,
-    coverage: `${template.sourceNote}${manuscript.photographerNote.trim() ? ' · 手记：' + manuscript.photographerNote.trim() : ''}`,
+    coverage: `${template.sourceNote}${
+      manuscript.expiredMode
+        ? ` · 过期卷修正（过曝 +${manuscript.expiredOverexposeStops ?? 2} 档，${
+            manuscript.expiredStrategy === 'overexpose-and-pull'
+              ? `冲洗拉冲 ${manuscript.pushStops} 档`
+              : '标准冲洗'
+          }）`
+        : ''
+    }${manuscript.photographerNote.trim() ? ' · 手记：' + manuscript.photographerNote.trim() : ''}`,
     provenance:
       template.category === 'official'
         ? `依据 ${baseDevInfo.referenceNote} 在暗房手稿中核对生成`

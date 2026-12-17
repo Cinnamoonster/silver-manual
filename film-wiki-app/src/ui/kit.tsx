@@ -16,25 +16,26 @@ import { ArrowLeft, ChevronRight, ChevronDown } from 'lucide-react-native'
 import * as Picker from 'expo-image-picker'
 import { File, Paths } from 'expo-file-system'
 import { uid } from '../domain'
+import { FONT, PALETTE } from './theme'
 export const C = {
-  ink: '#1d211e',
-  paper: '#faf9f6',
-  hint: '#626861',
-  line: '#dfdfd8',
-  accent: '#cf401b',
-  muted: '#edece7',
-  green: '#226645',
+  ink: PALETTE.ink,
+  paper: PALETTE.canvas,
+  hint: PALETTE.hint,
+  line: PALETTE.border,
+  accent: PALETTE.accent,
+  muted: PALETTE.well,
+  green: PALETTE.green,
 }
 export const style = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   spread: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  title: { fontSize: 28, letterSpacing: -0.9, fontWeight: '800', color: C.ink },
-  head: { fontSize: 19, fontWeight: '700', color: C.ink },
-  body: { fontSize: 16, lineHeight: 25, color: C.ink },
-  muted: { fontSize: 14, color: C.hint, lineHeight: 21 },
-  meta: { fontSize: 12, fontWeight: '600', color: C.hint, letterSpacing: 0.4 },
+  title: { fontFamily: FONT.sans, fontSize: 27, letterSpacing: -0.7, fontWeight: '800', color: C.ink },
+  head: { fontFamily: FONT.sans, fontSize: 18, fontWeight: '700', letterSpacing: -0.2, color: C.ink },
+  body: { fontFamily: FONT.sans, fontSize: 15, lineHeight: 24, color: C.ink },
+  muted: { fontFamily: FONT.sans, fontSize: 13.5, color: C.hint, lineHeight: 20 },
+  meta: { fontFamily: FONT.mono, fontSize: 11.5, fontWeight: '600', color: C.hint, letterSpacing: 0.3 },
   divider: { borderBottomWidth: 1, borderColor: C.line },
-  box: { borderRadius: 13, padding: 16, gap: 10, backgroundColor: C.muted },
+  box: { borderRadius: 12, padding: 15, gap: 10, backgroundColor: C.muted },
   stack: { gap: 14 },
 })
 export function Body({

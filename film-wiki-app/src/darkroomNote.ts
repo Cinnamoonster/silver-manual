@@ -135,6 +135,20 @@ export function buildDarkroomNoteData(
     stampTone = 'green'
   }
 
+  const preNoteParts: string[] = []
+  if (manuscript?.expiredMode) {
+    const over = manuscript.expiredOverexposeStops ?? 2
+    preNoteParts.push(
+      `过期卷修正：拍摄过曝 +${over} 档，${
+        manuscript.expiredStrategy === 'overexpose-and-pull'
+          ? `冲洗拉冲 ${manuscript.pushStops} 档`
+          : '标准 0 档冲洗'
+      }`,
+    )
+  }
+  if (manuscript?.photographerNote?.trim()) {
+    preNoteParts.push(manuscript.photographerNote.trim())
+  }
   const firstScan = outcome?.scans.find((sc) => sc.photo || sc.settings || sc.inversion)
   return {
     serial,
@@ -152,7 +166,7 @@ export function buildDarkroomNoteData(
     totalActual_s,
     tempLogs,
     runNotes,
-    preNote: manuscript?.photographerNote?.trim() || '',
+    preNote: preNoteParts.join(' · '),
     observation: outcome?.observation?.trim() || '',
     rating: outcome?.rating?.trim() || '',
     postNotes: outcome?.notes?.trim() || '',
@@ -225,21 +239,21 @@ export function buildDarkroomNoteSvg(data: DarkroomNoteData): string {
             ? '手动终止'
             : (r.delta_s > 0 ? '+' : '') + r.delta_s + 's'
       const deltaColor =
-        r.status === 'ok' ? '#1f6343' : r.status === 'incomplete' ? '#7a7262' : '#b8351f'
+        r.status === 'ok' ? '#215c43' : r.status === 'incomplete' ? '#8d8980' : '#c43b23'
       return `
-        <line x1="72" y1="${y + 12}" x2="${W - 44}" y2="${y + 12}" stroke="#e2d9c4" stroke-width="1"/>
-        <text x="76" y="${y}" font-family="monospace" font-size="14" fill="#655f52">${String(r.index).padStart(2, '0')}</text>
-        <text x="116" y="${y}" font-family="serif" font-size="17" font-weight="700" fill="#1f2320">${xmlEscape(r.name)}</text>
-        <text x="315" y="${y}" font-family="sans-serif" font-size="14" fill="#655f52">${xmlEscape(
+        <line x1="72" y1="${y + 12}" x2="${W - 44}" y2="${y + 12}" stroke="#e4e0d6" stroke-width="1"/>
+        <text x="76" y="${y}" font-family="monospace" font-size="14" fill="#64625b">${String(r.index).padStart(2, '0')}</text>
+        <text x="116" y="${y}" font-family="sans-serif" font-size="16" font-weight="700" fill="#181a18">${xmlEscape(r.name)}</text>
+        <text x="315" y="${y}" font-family="sans-serif" font-size="14" fill="#64625b">${xmlEscape(
           r.tempC !== null ? `${r.tempC}°C` : '室温',
         )}</text>
-        <text x="415" y="${y}" font-family="monospace" font-size="16" fill="#655f52">${xmlEscape(
+        <text x="415" y="${y}" font-family="monospace" font-size="15" fill="#64625b">${xmlEscape(
           formatDurationCompact(r.planned_s),
         )}</text>
-        <text x="520" y="${y}" font-family="monospace" font-size="16" font-weight="700" fill="#1f2320">${xmlEscape(
+        <text x="520" y="${y}" font-family="monospace" font-size="15" font-weight="700" fill="#181a18">${xmlEscape(
           r.actual_s === null ? '—' : formatDurationCompact(r.actual_s),
         )}</text>
-        <text x="${W - 48}" y="${y}" text-anchor="end" font-family="monospace" font-size="15" font-weight="700" fill="${deltaColor}">${xmlEscape(deltaStr)}</text>
+        <text x="${W - 48}" y="${y}" text-anchor="end" font-family="monospace" font-size="14" font-weight="700" fill="${deltaColor}">${xmlEscape(deltaStr)}</text>
       `
     })
     .join('\n')
@@ -249,49 +263,49 @@ export function buildDarkroomNoteSvg(data: DarkroomNoteData): string {
     .map((line, i) => {
       const y = notesTop + 44 + i * 30
       return `
-        <line x1="72" y1="${y + 8}" x2="${W - 44}" y2="${y + 8}" stroke="#e2d9c4" stroke-width="1"/>
-        <text x="78" y="${y}" font-family="serif" font-size="17" fill="#204570">${xmlEscape(line)}</text>
+        <line x1="72" y1="${y + 8}" x2="${W - 44}" y2="${y + 8}" stroke="#e4e0d6" stroke-width="1"/>
+        <text x="78" y="${y}" font-family="sans-serif" font-style="italic" font-size="16" fill="#353734">${xmlEscape(line)}</text>
       `
     })
     .join('\n')
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-  <rect x="0" y="0" width="${W}" height="${H}" fill="#f6f0e2"/>
-  <rect x="0" y="0" width="48" height="${H}" fill="#ede5d2"/>
-  <line x1="48" y1="0" x2="48" y2="${H}" stroke="#dfc1b6" stroke-width="2"/>
+  <rect x="0" y="0" width="${W}" height="${H}" fill="#f6f5f0"/>
+  <rect x="0" y="0" width="44" height="${H}" fill="#efece4"/>
+  <line x1="44" y1="0" x2="44" y2="${H}" stroke="#e4e0d6" stroke-width="1.5"/>
   ${sprockets}
-  <rect x="64" y="24" width="${W - 88}" height="${H - 48}" rx="10" fill="#fbf7ee" stroke="#d8ceba" stroke-width="1.5"/>
+  <rect x="64" y="24" width="${W - 88}" height="${H - 48}" rx="10" fill="#ffffff" stroke="#e4e0d6" stroke-width="1.5"/>
 
-  <text x="80" y="62" font-family="monospace" font-size="13" font-weight="700" letter-spacing="1.6" fill="#655f52">SILVER MANUAL · 摄影师暗房手记</text>
-  <text x="${W - 44}" y="62" text-anchor="end" font-family="monospace" font-size="13" fill="#655f52">${xmlEscape(data.serial)} · ${xmlEscape(data.dateText)}</text>
-  <line x1="72" y1="76" x2="${W - 44}" y2="76" stroke="#e2d9c4" stroke-width="1.2"/>
+  <text x="80" y="62" font-family="monospace" font-size="12" font-weight="700" letter-spacing="1.6" fill="#64625b">SILVER MANUAL · 摄影师暗房手记</text>
+  <text x="${W - 44}" y="62" text-anchor="end" font-family="monospace" font-size="12" fill="#64625b">${xmlEscape(data.serial)} · ${xmlEscape(data.dateText)}</text>
+  <line x1="72" y1="76" x2="${W - 44}" y2="76" stroke="#e4e0d6" stroke-width="1.2"/>
 
-  <text x="80" y="130" font-family="serif" font-size="32" font-weight="700" fill="#1f2320">${xmlEscape(shortTitle(data.filmName))}</text>
-  <path d="M 80 144 Q 160 138, 240 145 T 360 142" stroke="#b8351f" stroke-width="2.2" fill="none" stroke-linecap="round" opacity="0.75"/>
-  <text x="80" y="176" font-family="serif" font-size="18" fill="#204570">${xmlEscape(data.processTitle)}</text>
-  <text x="80" y="206" font-family="monospace" font-size="14" fill="#655f52">画幅 ${xmlEscape(data.format)}   ·   ${xmlEscape(
+  <text x="80" y="130" font-family="sans-serif" font-size="30" font-weight="800" fill="#181a18">${xmlEscape(shortTitle(data.filmName))}</text>
+  <line x1="80" y1="144" x2="210" y2="144" stroke="#c43b23" stroke-width="2.2" stroke-linecap="round" opacity="0.75"/>
+  <text x="80" y="176" font-family="sans-serif" font-size="17" font-weight="600" fill="#353734">${xmlEscape(data.processTitle)}</text>
+  <text x="80" y="206" font-family="monospace" font-size="13" fill="#64625b">画幅 ${xmlEscape(data.format)}   ·   ${xmlEscape(
     data.nominalIso || '标称未记',
   )}   ·   实拍 EI ${xmlEscape(data.shotEi || '未记')}   ·   ${xmlEscape(data.statusLabel)}</text>
 
-  <g transform="translate(${W - 196}, 102) rotate(-4)">
-    <rect x="0" y="0" width="144" height="44" rx="6" fill="${stampColors.bg}" stroke="${stampColors.border}" stroke-width="2.2"/>
-    <text x="72" y="28" text-anchor="middle" font-family="monospace" font-size="16" font-weight="800" letter-spacing="1.2" fill="${stampColors.fg}">${xmlEscape(data.stampLabel)}</text>
+  <g transform="translate(${W - 196}, 102) rotate(-2.5)">
+    <rect x="0" y="0" width="144" height="42" rx="6" fill="${stampColors.bg}" stroke="${stampColors.border}" stroke-width="2"/>
+    <text x="72" y="27" text-anchor="middle" font-family="monospace" font-size="15" font-weight="800" letter-spacing="1.1" fill="${stampColors.fg}">${xmlEscape(data.stampLabel)}</text>
   </g>
 
-  <rect x="72" y="232" width="${W - 116}" height="34" rx="6" fill="#ede5d2"/>
-  <text x="84" y="254" font-family="monospace" font-size="13" font-weight="700" fill="#1f2320">逐浴计划 vs 实测时间轴</text>
-  <text x="415" y="254" font-family="monospace" font-size="13" fill="#655f52">计划</text>
-  <text x="520" y="254" font-family="monospace" font-size="13" fill="#655f52">实测</text>
-  <text x="${W - 48}" y="254" text-anchor="end" font-family="monospace" font-size="13" fill="#655f52">偏差</text>
+  <rect x="72" y="232" width="${W - 116}" height="34" rx="6" fill="#efece4"/>
+  <text x="84" y="254" font-family="monospace" font-size="12.5" font-weight="700" fill="#181a18">逐浴计划 vs 实测时间轴</text>
+  <text x="415" y="254" font-family="monospace" font-size="12.5" fill="#64625b">计划</text>
+  <text x="520" y="254" font-family="monospace" font-size="12.5" fill="#64625b">实测</text>
+  <text x="${W - 48}" y="254" text-anchor="end" font-family="monospace" font-size="12.5" fill="#64625b">偏差</text>
 
   ${rowsSvg}
 
-  <text x="76" y="${notesTop}" font-family="monospace" font-size="13" font-weight="700" fill="#655f52">暗房手记与观片评语</text>
+  <text x="76" y="${notesTop}" font-family="monospace" font-size="12.5" font-weight="700" fill="#64625b">观片与暗房批注</text>
   ${notesLinesSvg}
 
-  <text x="80" y="${H - 38}" font-family="monospace" font-size="11" fill="#8b8270">银盐手册 · Silver Manual 离线暗房档案</text>
-  <text x="${W - 44}" y="${H - 38}" text-anchor="end" font-family="monospace" font-size="11" fill="#8b8270">总计划 ${xmlEscape(
+  <text x="80" y="${H - 38}" font-family="monospace" font-size="11" fill="#8d8980">银盐手册 · Silver Manual 离线暗房档案</text>
+  <text x="${W - 44}" y="${H - 38}" text-anchor="end" font-family="monospace" font-size="11" fill="#8d8980">总计划 ${xmlEscape(
     formatDurationCompact(data.totalPlanned_s),
   )} / 总实测 ${xmlEscape(formatDurationCompact(data.totalActual_s))}</text>
 </svg>`

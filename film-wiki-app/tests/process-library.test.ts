@@ -9,7 +9,9 @@ import {
   classifyFilm,
   compileManuscriptToRecipe,
   defaultManuscript,
+  describePushPullGuidance,
   effectivePushEi,
+  overexposedEi,
   PROCESS_TEMPLATES,
   rankProcessesForFilm,
   resolveManuscriptSteps,
@@ -144,3 +146,49 @@ test('stage-0 toggles and agitation patterns compile into valid Recipe and hash-
     [60, 1800],
   )
 })
+
+test('expired E100VS (ISO 100, shot at EI 25, E-6 pull -2) resolves accurately with clear darkroom guidance', () => {
+  const e100vsRoll = makeRoll({
+    id: 'roll-e100vs',
+    name: 'Kodak E100VS（过期卷）',
+    articleId: '',
+    fields: { ei: '25' },
+  })
+  const profile = classifyFilm(e100vsRoll)
+  assert.equal(profile.filmClass, 'e6')
+  assert.equal(profile.nominalIso, 100)
+  assert.equal(overexposedEi(profile.nominalIso, 2), 25)
+
+  const ms = {
+    ...defaultManuscript(profile),
+    expiredMode: true,
+    expiredOverexposeStops: 2,
+    expiredStrategy: 'overexpose-and-pull' as const,
+    pushStops: -2,
+  }
+  const resolved = resolveManuscriptSteps(ms, profile)
+  assert.equal(resolved.template.id, 'std-e6')
+  const firstDev = resolved.steps.find((s) => s.isPrimaryDev)!
+  // Standard E-6 1st dev 360s -> -2 stops = 180s (3'00")
+  assert.equal(firstDev.duration_s, 180)
+  // Color dev stays untouched at 360s
+  const colorDev = resolved.steps.find((s) => s.key === 'cd')!
+  assert.equal(colorDev.duration_s, 360)
+
+  const guidance = describePushPullGuidance(
+    resolved.template,
+    profile,
+    ms,
+    resolved.baseDevInfo.baseSeconds,
+    firstDev.duration_s,
+  )
+  assert.ok(guidance.shootingRule.includes('EI 25'))
+  assert.ok(guidance.devEffect.includes("3'00\""))
+  assert.ok(guidance.visualEffects.some((x) => x.includes('灰雾')))
+
+  const recipe = compileManuscriptToRecipe(ms, e100vsRoll, profile)
+  assert.equal(recipeIssues(recipe).length, 0)
+  assert.ok(recipe.title.includes('过期修正'))
+  assert.ok(recipe.title.includes('拉冲 -2'))
+})
+

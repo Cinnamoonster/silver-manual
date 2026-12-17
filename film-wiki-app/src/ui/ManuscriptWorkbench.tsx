@@ -4,7 +4,9 @@ import {
   AlertTriangle,
   BookOpen,
   Check,
+  Clock,
   Flame,
+  Info,
   Minus,
   Plus,
   RotateCcw,
@@ -18,15 +20,17 @@ import {
   AGITATION_PATTERNS,
   BW_DEVELOPERS,
   classifyFilm,
-  compatibilityOf,
+  describePushPullGuidance,
   effectivePushEi,
   formatDurationCompact,
+  overexposedEi,
   PROCESS_TEMPLATES,
   rankProcessesForFilm,
   resolveBaseDevInfo,
   resolveManuscriptSteps,
   warningsForSelection,
   type CompatibilityLevel,
+  type ExpiredStrategy,
   type ManuscriptState,
 } from '../processLibrary'
 import {
@@ -40,14 +44,14 @@ import { Memo, ObjectArt } from './Objects'
 import { shortFilmTitle } from './rollCatalog'
 import {
   FONT,
-  HandNoteText,
   HandNumText,
   HandUnderline,
   ManuscriptCard,
-  PAPER,
+  PALETTE,
   RubberStamp,
+  TYPE,
 } from './handwriting'
-import { C, style as s } from './kit'
+import { style as s } from './kit'
 
 type Props = {
   roll: Roll
@@ -67,16 +71,17 @@ type Props = {
 }
 
 const PUSH_OPTIONS = [-2, -1, 0, 1, 2, 3] as const
+const OVEREXPOSE_OPTIONS = [1, 2, 3] as const
 
 function FilmBadge({ item, format }: { item?: Summary | null; format: string }) {
   if (item && item.kind === 'film') {
     const art = objectOf(item.id)
     return (
-      <View style={{ width: 80 }}>
+      <View style={{ width: 78 }}>
         {art === 'box' ? (
-          <Carton item={item} height={58} />
+          <Carton item={item} height={56} />
         ) : (
-          <ObjectArt id={item.id} variant={art} width="100%" height={58} />
+          <ObjectArt id={item.id} variant={art} width="100%" height={56} />
         )}
       </View>
     )
@@ -85,10 +90,10 @@ function FilmBadge({ item, format }: { item?: Summary | null; format: string }) 
 }
 
 const levelBadge: Record<CompatibilityLevel, { text: string; bg: string; fg: string }> = {
-  recommended: { text: '推荐匹配', bg: PAPER.stampGreenBg, fg: PAPER.stampGreen },
-  compatible: { text: '可用', bg: '#ece8dc', fg: PAPER.ink },
-  experimental: { text: '个性实验', bg: PAPER.stampAmberBg, fg: PAPER.stampAmber },
-  incompatible: { text: '注意禁忌', bg: PAPER.stampRedBg, fg: PAPER.stampRed },
+  recommended: { text: '推荐匹配', bg: PALETTE.greenBg, fg: PALETTE.green },
+  compatible: { text: '可用', bg: PALETTE.well, fg: PALETTE.inkSoft },
+  experimental: { text: '个性实验', bg: PALETTE.amberBg, fg: PALETTE.amber },
+  incompatible: { text: '注意禁忌', bg: PALETTE.accentBg, fg: PALETTE.accent },
 }
 
 export function ManuscriptWorkbench({
@@ -145,6 +150,46 @@ export function ManuscriptWorkbench({
     })
   }
 
+  const toggleExpiredMode = (enable: boolean) => {
+    if (!enable) {
+      patch({ expiredMode: false, pushStops: 0, stepOverrides: {} })
+      return
+    }
+    const defaultOver = manuscript.expiredOverexposeStops ?? 2
+    const strategy: ExpiredStrategy =
+      manuscript.expiredStrategy ??
+      (profile.filmClass === 'e6' || resolved.template.id === 'std-e6'
+        ? 'overexpose-and-pull'
+        : 'overexpose-only')
+    patch({
+      expiredMode: true,
+      expiredOverexposeStops: defaultOver,
+      expiredStrategy: strategy,
+      pushStops: strategy === 'overexpose-and-pull' ? -Math.min(2, defaultOver) : 0,
+      stepOverrides: {},
+    })
+  }
+
+  const selectExpiredOverexpose = (stops: number) => {
+    const strategy = manuscript.expiredStrategy ?? 'overexpose-only'
+    patch({
+      expiredMode: true,
+      expiredOverexposeStops: stops,
+      pushStops: strategy === 'overexpose-and-pull' ? -Math.min(2, stops) : 0,
+      stepOverrides: {},
+    })
+  }
+
+  const selectExpiredStrategy = (strategy: ExpiredStrategy) => {
+    const over = manuscript.expiredOverexposeStops ?? 2
+    patch({
+      expiredMode: true,
+      expiredStrategy: strategy,
+      pushStops: strategy === 'overexpose-and-pull' ? -Math.min(2, over) : 0,
+      stepOverrides: {},
+    })
+  }
+
   const tweakStepDuration = (key: string, currentSec: number | null, deltaSec: number) => {
     if (currentSec === null) return
     const nextSec = Math.max(15, Math.min(7200, currentSec + deltaSec))
@@ -164,73 +209,79 @@ export function ManuscriptWorkbench({
 
   const expectedEi = effectivePushEi(profile.nominalIso, manuscript.pushStops)
   const primaryStep = resolved.steps.find((st) => st.isPrimaryDev)
+  const guidance = useMemo(
+    () =>
+      describePushPullGuidance(
+        resolved.template,
+        profile,
+        manuscript,
+        resolved.baseDevInfo.baseSeconds,
+        primaryStep?.duration_s ?? resolved.baseDevInfo.baseSeconds,
+      ),
+    [manuscript, primaryStep?.duration_s, profile, resolved.baseDevInfo.baseSeconds, resolved.template],
+  )
   const listForTab = categoryTab === 'official' ? ranked.official : ranked.community
   const totalCues = resolved.steps.reduce((acc, st) => acc + st.cues.length, 0)
   const hasAnyOverride = Object.keys(manuscript.stepOverrides).length > 0
 
+  const headerStamp = manuscript.expiredMode
+    ? manuscript.pushStops < 0
+      ? `EXPIRED · PULL ${manuscript.pushStops}`
+      : `EXPIRED +${manuscript.expiredOverexposeStops ?? 2}EV`
+    : manuscript.pushStops !== 0
+      ? manuscript.pushStops > 0
+        ? `PUSH +${manuscript.pushStops}`
+        : `PULL ${manuscript.pushStops}`
+      : resolved.template.category === 'official'
+        ? '原厂参考'
+        : '社区实验'
+
+  const headerStampTone =
+    manuscript.expiredMode || manuscript.pushStops !== 0
+      ? 'red'
+      : resolved.template.category === 'official'
+        ? 'green'
+        : 'amber'
+
   return (
-    <View testID="manuscript-workbench" style={{ gap: 14 }}>
-      {/* 1. Manuscript Header Sheet */}
+    <View testID="manuscript-workbench" style={{ gap: 16 }}>
+      {/* 1. Archival Sheet Header */}
       <ManuscriptCard testID="manuscript-header" holes={8}>
-        <View style={[s.spread, { borderBottomWidth: 1, borderBottomColor: PAPER.rule, paddingBottom: 8 }]}>
+        <View
+          style={[
+            s.spread,
+            { borderBottomWidth: 1, borderBottomColor: PALETTE.border, paddingBottom: 9 },
+          ]}
+        >
           <View style={{ gap: 2 }}>
-            <Text
-              style={{
-                fontFamily: FONT.mono,
-                fontSize: 11,
-                fontWeight: '700',
-                letterSpacing: 1.1,
-                color: PAPER.hint,
-              }}
-            >
-              DARKROOM MANUSCRIPT · 工艺手稿
-            </Text>
-            <Text style={{ fontSize: 12, color: PAPER.hint }}>{profile.label}</Text>
+            <Text style={TYPE.kicker}>DARKROOM SHEET · 工艺手稿</Text>
+            <Text style={TYPE.caption}>{profile.label}</Text>
           </View>
-          <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
-            {manuscript.pushStops !== 0 ? (
-              <RubberStamp
-                label={
-                  manuscript.pushStops > 0
-                    ? `PUSH +${manuscript.pushStops}`
-                    : `PULL ${manuscript.pushStops}`
-                }
-                tone="red"
-                rotate={-4}
-              />
-            ) : (
-              <RubberStamp
-                label={resolved.template.category === 'official' ? '原厂参考' : '社区实验'}
-                tone={resolved.template.category === 'official' ? 'green' : 'amber'}
-                rotate={-2}
-              />
-            )}
-          </View>
+          <RubberStamp label={headerStamp} tone={headerStampTone} rotate={-2} />
         </View>
 
         <View style={[s.row, { gap: 12, alignItems: 'center' }]}>
           <FilmBadge item={article} format={roll.format} />
-          <View style={{ flex: 1, gap: 4 }}>
-            <Text
-              style={{
-                fontFamily: FONT.serif,
-                fontSize: 20,
-                fontWeight: '700',
-                color: PAPER.ink,
-              }}
-              numberOfLines={2}
-            >
+          <View style={{ flex: 1, gap: 5 }}>
+            <Text style={TYPE.cardTitle} numberOfLines={2}>
               {shortFilmTitle(roll.name)}
             </Text>
-            <HandUnderline width={96} color={PAPER.stampRed} />
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 2 }}>
-              <Text style={{ fontFamily: FONT.mono, fontSize: 12, color: PAPER.hint }}>
-                画幅 {roll.format || '未记'}
+            <HandUnderline width={72} color={PALETTE.accent} />
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 2 }}>
+              <Text style={{ fontFamily: FONT.mono, fontSize: 11.5, color: PALETTE.hint }}>
+                {roll.format || '幅面未记'}
               </Text>
-              <Text style={{ fontFamily: FONT.mono, fontSize: 12, color: PAPER.hint }}>
+              <Text style={{ fontFamily: FONT.mono, fontSize: 11.5, color: PALETTE.hint }}>
                 标称 {profile.nominalIso ? `ISO ${profile.nominalIso}` : '未知'}
               </Text>
-              <Text style={{ fontFamily: FONT.mono, fontSize: 12, color: PAPER.blueInk, fontWeight: '700' }}>
+              <Text
+                style={{
+                  fontFamily: FONT.mono,
+                  fontSize: 11.5,
+                  color: PALETTE.ink,
+                  fontWeight: '700',
+                }}
+              >
                 实拍 EI {roll.fields.ei || '未记'}
               </Text>
             </View>
@@ -244,14 +295,14 @@ export function ManuscriptWorkbench({
             justifyContent: 'space-between',
             alignItems: 'center',
             gap: 8,
-            paddingTop: 6,
+            paddingTop: 8,
             borderTopWidth: 1,
-            borderTopColor: PAPER.rule,
+            borderTopColor: PALETTE.border,
           }}
         >
-          <HandNoteText style={{ fontSize: 13, flex: 1 }}>
+          <Text style={[TYPE.caption, { color: PALETTE.inkSoft, flex: 1 }]}>
             {resolved.baseDevInfo.referenceNote}
-          </HandNoteText>
+          </Text>
           {!!roll.articleId && (
             <Pressable
               accessibilityRole="button"
@@ -260,16 +311,14 @@ export function ManuscriptWorkbench({
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: 4,
-                paddingHorizontal: 8,
+                paddingHorizontal: 9,
                 paddingVertical: 5,
                 borderRadius: 7,
-                backgroundColor: PAPER.well,
+                backgroundColor: PALETTE.well,
               }}
             >
-              <BookOpen size={13} color={PAPER.stampRed} />
-              <Text style={{ fontSize: 12, fontWeight: '700', color: PAPER.stampRed }}>
-                原厂资料 ↗
-              </Text>
+              <BookOpen size={12} color={PALETTE.ink} />
+              <Text style={{ fontSize: 12, fontWeight: '700', color: PALETTE.ink }}>原厂资料 ↗</Text>
             </Pressable>
           )}
         </View>
@@ -278,15 +327,13 @@ export function ManuscriptWorkbench({
       {/* 2. Process Selector: Official vs Community */}
       <View style={{ gap: 10 }}>
         <View style={s.spread}>
-          <Text style={{ fontFamily: FONT.serif, fontSize: 17, fontWeight: '700', color: C.ink }}>
-            一、选择冲洗工艺
-          </Text>
+          <Text style={TYPE.sectionTitle}>一、选择冲洗工艺</Text>
           <Pressable
             accessibilityRole="button"
             onPress={() => onOpenArticle(resolved.template.catalogProcessId)}
             hitSlop={6}
           >
-            <Text style={{ fontSize: 12, fontWeight: '600', color: C.accent }}>
+            <Text style={{ fontSize: 12, fontWeight: '600', color: PALETTE.accent }}>
               查资料库工艺说明 ↗
             </Text>
           </Pressable>
@@ -295,16 +342,16 @@ export function ManuscriptWorkbench({
         <View
           style={{
             flexDirection: 'row',
-            backgroundColor: PAPER.well,
-            padding: 4,
-            borderRadius: 11,
-            gap: 4,
+            backgroundColor: PALETTE.well,
+            padding: 3,
+            borderRadius: 10,
+            gap: 3,
           }}
         >
           {(
             [
               ['official', `官方标准工艺 (${ranked.official.length})`],
-              ['community', `社区经验 / 个性玩法 (${ranked.community.length})`],
+              ['community', `社区经验 / 玩法 (${ranked.community.length})`],
             ] as const
           ).map(([key, label]) => {
             const active = categoryTab === key
@@ -317,20 +364,21 @@ export function ManuscriptWorkbench({
                 onPress={() => setCategoryTab(key)}
                 style={{
                   flex: 1,
-                  minHeight: 40,
+                  minHeight: 38,
                   borderRadius: 8,
                   alignItems: 'center',
                   justifyContent: 'center',
-                  backgroundColor: active ? PAPER.card : 'transparent',
+                  backgroundColor: active ? PALETTE.card : 'transparent',
                   borderWidth: active ? 1 : 0,
-                  borderColor: PAPER.rule,
+                  borderColor: PALETTE.border,
                 }}
               >
                 <Text
                   style={{
+                    fontFamily: FONT.sans,
                     fontSize: 13,
                     fontWeight: active ? '700' : '600',
-                    color: active ? PAPER.ink : PAPER.hint,
+                    color: active ? PALETTE.ink : PALETTE.hint,
                   }}
                 >
                   {label}
@@ -358,8 +406,8 @@ export function ManuscriptWorkbench({
                 onPress={() => selectTemplate(template.id)}
                 style={({ pressed }) => ({
                   width: 222,
-                  backgroundColor: selected ? PAPER.card : '#f8f5ec',
-                  borderColor: selected ? PAPER.stampRed : PAPER.rule,
+                  backgroundColor: PALETTE.card,
+                  borderColor: selected ? PALETTE.ink : PALETTE.border,
                   borderWidth: selected ? 1.8 : 1,
                   borderRadius: 11,
                   padding: 12,
@@ -380,28 +428,28 @@ export function ManuscriptWorkbench({
                       {badge.text}
                     </Text>
                   </View>
-                  <HandNumText style={{ fontSize: 13, color: PAPER.hint }}>
+                  <HandNumText style={{ fontSize: 12, color: PALETTE.hint }}>
                     {template.defaultTempC}°C · {formatDurationCompact(cardBase.baseSeconds)}
                   </HandNumText>
                 </View>
                 <Text
                   style={{
-                    fontFamily: FONT.serif,
+                    fontFamily: FONT.sans,
                     fontSize: 15,
                     fontWeight: '700',
-                    color: PAPER.ink,
+                    color: PALETTE.ink,
                   }}
                   numberOfLines={1}
                 >
                   {template.title}
                 </Text>
-                <Text style={{ fontSize: 12, lineHeight: 17, color: PAPER.hint }} numberOfLines={2}>
+                <Text style={TYPE.caption} numberOfLines={2}>
                   {template.tagline}
                 </Text>
                 {selected && (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
-                    <Check size={13} color={PAPER.stampRed} />
-                    <Text style={{ fontSize: 11, fontWeight: '700', color: PAPER.stampRed }}>
+                    <Check size={13} color={PALETTE.accent} />
+                    <Text style={{ fontSize: 11.5, fontWeight: '700', color: PALETTE.accent }}>
                       当前已写入手稿
                     </Text>
                   </View>
@@ -411,17 +459,17 @@ export function ManuscriptWorkbench({
           })}
         </ScrollView>
 
-        {/* High-risk red-pen warnings */}
+        {/* High-risk warnings */}
         {warnings.map((w) => (
           <View
             key={w.id}
             testID={'warning-' + w.id}
             style={{
-              backgroundColor: w.severity === 'danger' ? PAPER.stampRedBg : PAPER.stampAmberBg,
-              borderColor: w.severity === 'danger' ? '#d47c6a' : '#d2a86b',
+              backgroundColor: w.severity === 'danger' ? PALETTE.accentBg : PALETTE.amberBg,
+              borderColor: w.severity === 'danger' ? PALETTE.accentBorder : PALETTE.amberBorder,
               borderWidth: 1,
-              borderLeftWidth: 4,
-              borderLeftColor: w.severity === 'danger' ? PAPER.stampRed : PAPER.stampAmber,
+              borderLeftWidth: 3.5,
+              borderLeftColor: w.severity === 'danger' ? PALETTE.accent : PALETTE.amber,
               borderRadius: 9,
               padding: 11,
               gap: 6,
@@ -430,20 +478,21 @@ export function ManuscriptWorkbench({
             <View style={[s.row, { gap: 6 }]}>
               <AlertTriangle
                 size={15}
-                color={w.severity === 'danger' ? PAPER.stampRed : PAPER.stampAmber}
+                color={w.severity === 'danger' ? PALETTE.accent : PALETTE.amber}
               />
               <Text
                 style={{
+                  fontFamily: FONT.sans,
                   fontSize: 13,
                   fontWeight: '700',
-                  color: w.severity === 'danger' ? PAPER.stampRed : PAPER.stampAmber,
+                  color: w.severity === 'danger' ? PALETTE.accent : PALETTE.amber,
                   flex: 1,
                 }}
               >
                 {w.title}
               </Text>
             </View>
-            <Text style={{ fontSize: 12, lineHeight: 18, color: PAPER.ink }}>{w.detail}</Text>
+            <Text style={[TYPE.caption, { color: PALETTE.inkSoft }]}>{w.detail}</Text>
             {w.fixLabel && w.fixPatch && (
               <Pressable
                 testID={'warning-fix-' + w.id}
@@ -458,7 +507,7 @@ export function ManuscriptWorkbench({
                 }}
                 style={{
                   alignSelf: 'flex-start',
-                  backgroundColor: w.severity === 'danger' ? PAPER.stampRed : PAPER.stampAmber,
+                  backgroundColor: w.severity === 'danger' ? PALETTE.accent : PALETTE.amber,
                   paddingHorizontal: 10,
                   paddingVertical: 6,
                   borderRadius: 7,
@@ -471,80 +520,361 @@ export function ManuscriptWorkbench({
         ))}
       </View>
 
-      {/* 3. Personalized Darkroom Controls */}
-      <ManuscriptCard testID="manuscript-controls" holes={10}>
+      {/* 3. Exposure, Push/Pull & Expired Film Correction */}
+      <ManuscriptCard testID="manuscript-controls" holes={12}>
         <View style={s.spread}>
-          <Text style={{ fontFamily: FONT.serif, fontSize: 16, fontWeight: '700', color: PAPER.ink }}>
-            二、迫冲、药液与个性微调
-          </Text>
-          <Text style={{ fontFamily: FONT.mono, fontSize: 11, color: PAPER.hint }}>
+          <Text style={TYPE.sectionTitle}>二、迫拉冲与过期卷修正</Text>
+          <Text style={{ fontFamily: FONT.mono, fontSize: 11, color: PALETTE.hint }}>
             仅联动主显影
           </Text>
         </View>
 
-        {/* Push / Pull Dial */}
+        {/* Mode toggle: Standard Push/Pull vs Expired Film Correction */}
         {resolved.template.pushRule.kind !== 'none' && (
-          <View style={{ gap: 6 }}>
-            <View style={s.spread}>
-              <View style={[s.row, { gap: 5 }]}>
-                <Flame size={14} color={PAPER.stampRed} />
-                <Text style={{ fontSize: 13, fontWeight: '700', color: PAPER.ink }}>
-                  迫冲 / 拉冲（EV）
+          <View style={{ gap: 10 }}>
+            <View
+              style={{
+                flexDirection: 'row',
+                backgroundColor: PALETTE.well,
+                padding: 3,
+                borderRadius: 9,
+                gap: 3,
+              }}
+            >
+              <Pressable
+                testID="exposure-mode-normal"
+                accessibilityRole="tab"
+                accessibilityState={{ selected: !manuscript.expiredMode }}
+                onPress={() => toggleExpiredMode(false)}
+                style={{
+                  flex: 1,
+                  minHeight: 35,
+                  borderRadius: 7,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: !manuscript.expiredMode ? PALETTE.card : 'transparent',
+                  borderWidth: !manuscript.expiredMode ? 1 : 0,
+                  borderColor: PALETTE.border,
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 12.5,
+                    fontWeight: !manuscript.expiredMode ? '700' : '600',
+                    color: !manuscript.expiredMode ? PALETTE.ink : PALETTE.hint,
+                  }}
+                >
+                  常规 / 迫拉冲
+                </Text>
+              </Pressable>
+              <Pressable
+                testID="exposure-mode-expired"
+                accessibilityRole="tab"
+                accessibilityState={{ selected: Boolean(manuscript.expiredMode) }}
+                onPress={() => toggleExpiredMode(true)}
+                style={{
+                  flex: 1,
+                  minHeight: 35,
+                  borderRadius: 7,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexDirection: 'row',
+                  gap: 5,
+                  backgroundColor: manuscript.expiredMode ? PALETTE.card : 'transparent',
+                  borderWidth: manuscript.expiredMode ? 1 : 0,
+                  borderColor: PALETTE.border,
+                }}
+              >
+                <Clock size={12.5} color={manuscript.expiredMode ? PALETTE.accent : PALETTE.hint} />
+                <Text
+                  style={{
+                    fontSize: 12.5,
+                    fontWeight: manuscript.expiredMode ? '700' : '600',
+                    color: manuscript.expiredMode ? PALETTE.accent : PALETTE.hint,
+                  }}
+                >
+                  过期卷修正
+                </Text>
+              </Pressable>
+            </View>
+
+            {/* Expired Film Guided Panel */}
+            {manuscript.expiredMode && (
+              <View
+                testID="expired-correction-panel"
+                style={{
+                  backgroundColor: PALETTE.paperWarm,
+                  borderWidth: 1,
+                  borderColor: PALETTE.borderStrong,
+                  borderRadius: 10,
+                  padding: 11,
+                  gap: 10,
+                }}
+              >
+                <View style={{ gap: 6 }}>
+                  <Text style={{ fontSize: 12.5, fontWeight: '700', color: PALETTE.ink }}>
+                    ① 拍摄端：你相对标称过曝了几档？（降感拍摄）
+                  </Text>
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
+                    {OVEREXPOSE_OPTIONS.map((stops) => {
+                      const active = (manuscript.expiredOverexposeStops ?? 2) === stops
+                      const shotEi = overexposedEi(profile.nominalIso, stops)
+                      return (
+                        <Pressable
+                          key={stops}
+                          testID={'expired-over-' + stops}
+                          accessibilityRole="radio"
+                          accessibilityState={{ checked: active }}
+                          onPress={() => selectExpiredOverexpose(stops)}
+                          style={{
+                            flex: 1,
+                            paddingVertical: 8,
+                            paddingHorizontal: 6,
+                            borderRadius: 8,
+                            alignItems: 'center',
+                            backgroundColor: active ? PALETTE.ink : PALETTE.well,
+                            gap: 2,
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontFamily: FONT.mono,
+                              fontSize: 12,
+                              fontWeight: '700',
+                              color: active ? '#fff' : PALETTE.ink,
+                            }}
+                          >
+                            +{stops} 档过曝
+                          </Text>
+                          <Text
+                            style={{
+                              fontFamily: FONT.mono,
+                              fontSize: 10.5,
+                              color: active ? '#d6d4ce' : PALETTE.hint,
+                            }}
+                          >
+                            {shotEi ? `按 EI ${shotEi} 拍` : `进光 ×${Math.pow(2, stops)}`}
+                          </Text>
+                        </Pressable>
+                      )
+                    })}
+                  </View>
+                </View>
+
+                <View style={{ gap: 6 }}>
+                  <Text style={{ fontSize: 12.5, fontWeight: '700', color: PALETTE.ink }}>
+                    ② 冲洗端：选择过期修正策略
+                  </Text>
+                  <View style={{ gap: 6 }}>
+                    {(
+                      [
+                        {
+                          key: 'overexpose-only' as const,
+                          title: '仅降感过曝 · 冲洗保持标准 0 档',
+                          tag: '彩负 / 黑白常用',
+                          desc: '靠多进光盖过陈旧底灰，靠负片宽容度吃住过曝，不减显影时间。',
+                        },
+                        {
+                          key: 'overexpose-and-pull' as const,
+                          title: `降感过曝 + 冲洗拉冲 -${Math.min(2, manuscript.expiredOverexposeStops ?? 2)} 档`,
+                          tag: '反转片如 E100VS / 卖家嘱咐减冲',
+                          desc: '压回高光防止反转片过曝死白，同时缩短显影抑制灰雾与品红偏色。',
+                        },
+                      ] as const
+                    ).map((opt) => {
+                      const active = manuscript.expiredStrategy === opt.key
+                      return (
+                        <Pressable
+                          key={opt.key}
+                          testID={'expired-strategy-' + opt.key}
+                          accessibilityRole="radio"
+                          accessibilityState={{ checked: active }}
+                          onPress={() => selectExpiredStrategy(opt.key)}
+                          style={{
+                            padding: 10,
+                            borderRadius: 8,
+                            backgroundColor: active ? PALETTE.card : PALETTE.well,
+                            borderWidth: active ? 1.5 : 1,
+                            borderColor: active ? PALETTE.accent : PALETTE.border,
+                            gap: 3,
+                          }}
+                        >
+                          <View style={s.spread}>
+                            <Text
+                              style={{
+                                fontSize: 13,
+                                fontWeight: '700',
+                                color: active ? PALETTE.accent : PALETTE.ink,
+                                flex: 1,
+                              }}
+                            >
+                              {active ? '● ' : '○ '}
+                              {opt.title}
+                            </Text>
+                          </View>
+                          <Text style={{ fontSize: 11, fontWeight: '600', color: PALETTE.hint }}>
+                            {opt.tag}
+                          </Text>
+                          <Text style={TYPE.caption}>{opt.desc}</Text>
+                        </Pressable>
+                      )
+                    })}
+                  </View>
+                </View>
+              </View>
+            )}
+
+            {/* Push / Pull Dial */}
+            <View style={{ gap: 6 }}>
+              <View style={s.spread}>
+                <View style={[s.row, { gap: 5 }]}>
+                  <Flame size={14} color={PALETTE.accent} />
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: PALETTE.ink }}>
+                    {manuscript.expiredMode ? '冲洗端实际增减档位（可微调）' : '迫冲 / 拉冲档位（EV）'}
+                  </Text>
+                </View>
+                <Text style={{ fontFamily: FONT.mono, fontSize: 11.5, color: PALETTE.hint }}>
+                  {manuscript.pushStops === 0
+                    ? '标准 0 档'
+                    : `${manuscript.pushStops > 0 ? '迫冲 +' : '拉冲 '}${manuscript.pushStops} 档${
+                        !manuscript.expiredMode && expectedEi ? ` · EI ${expectedEi}` : ''
+                      }`}
                 </Text>
               </View>
-              <Text style={{ fontFamily: FONT.mono, fontSize: 12, color: PAPER.blueInk }}>
-                {manuscript.pushStops === 0
-                  ? '标准显影'
-                  : `${manuscript.pushStops > 0 ? '迫冲 +' : '拉冲 '}${manuscript.pushStops} 档${
-                      expectedEi ? ` · 参考 EI ${expectedEi}` : ''
-                    }`}
-              </Text>
-            </View>
-            <View style={{ flexDirection: 'row', gap: 6 }}>
-              {PUSH_OPTIONS.map((ev) => {
-                const active = manuscript.pushStops === ev
-                const label = ev === 0 ? '标准 0' : ev > 0 ? `+${ev}` : `${ev}`
-                return (
-                  <Pressable
-                    key={ev}
-                    testID={'push-ev-' + ev}
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: active }}
-                    onPress={() => patch({ pushStops: ev, stepOverrides: {} })}
-                    style={{
-                      flex: 1,
-                      minHeight: 38,
-                      borderRadius: 8,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      backgroundColor: active
-                        ? ev === 0
-                          ? PAPER.ink
-                          : PAPER.stampRed
-                        : PAPER.well,
-                    }}
-                  >
-                    <Text
+              <View style={{ flexDirection: 'row', gap: 5 }}>
+                {PUSH_OPTIONS.map((ev) => {
+                  const active = manuscript.pushStops === ev
+                  const label = ev === 0 ? '标准' : ev > 0 ? `+${ev}` : `${ev}`
+                  const sub = ev < 0 ? '拉冲' : ev > 0 ? '迫冲' : '0 EV'
+                  return (
+                    <Pressable
+                      key={ev}
+                      testID={'push-ev-' + ev}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: active }}
+                      onPress={() => patch({ pushStops: ev, stepOverrides: {} })}
                       style={{
-                        fontFamily: FONT.mono,
-                        fontSize: 12,
-                        fontWeight: '700',
-                        color: active ? '#fff' : PAPER.ink,
+                        flex: 1,
+                        paddingVertical: 7,
+                        borderRadius: 8,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        backgroundColor: active
+                          ? ev === 0
+                            ? PALETTE.ink
+                            : PALETTE.accent
+                          : PALETTE.well,
+                        gap: 1,
                       }}
                     >
-                      {label}
-                    </Text>
-                  </Pressable>
-                )
-              })}
+                      <Text
+                        style={{
+                          fontFamily: FONT.mono,
+                          fontSize: 12.5,
+                          fontWeight: '700',
+                          color: active ? '#fff' : PALETTE.ink,
+                        }}
+                      >
+                        {label}
+                      </Text>
+                      <Text
+                        style={{
+                          fontSize: 9.5,
+                          fontWeight: '600',
+                          color: active ? 'rgba(255,255,255,0.82)' : PALETTE.muted,
+                        }}
+                      >
+                        {sub}
+                      </Text>
+                    </Pressable>
+                  )
+                })}
+              </View>
+            </View>
+
+            {/* Live Action Effect & Explanation Card */}
+            <View
+              testID="push-pull-guidance-card"
+              style={{
+                backgroundColor: PALETTE.paperWarm,
+                borderRadius: 9,
+                borderWidth: 1,
+                borderColor: PALETTE.border,
+                borderLeftWidth: 3,
+                borderLeftColor:
+                  manuscript.expiredMode || manuscript.pushStops !== 0
+                    ? PALETTE.accent
+                    : PALETTE.green,
+                padding: 11,
+                gap: 6,
+              }}
+            >
+              <View style={s.spread}>
+                <View style={[s.row, { gap: 5, flex: 1 }]}>
+                  <Info
+                    size={13.5}
+                    color={
+                      manuscript.expiredMode || manuscript.pushStops !== 0
+                        ? PALETTE.accent
+                        : PALETTE.green
+                    }
+                  />
+                  <Text
+                    style={{
+                      fontFamily: FONT.mono,
+                      fontSize: 11,
+                      fontWeight: '700',
+                      color:
+                        manuscript.expiredMode || manuscript.pushStops !== 0
+                          ? PALETTE.accent
+                          : PALETTE.green,
+                    }}
+                  >
+                    {guidance.badge}
+                  </Text>
+                </View>
+              </View>
+              <Text style={{ fontSize: 13.5, fontWeight: '700', color: PALETTE.ink }}>
+                {guidance.headline}
+              </Text>
+              <Text style={[TYPE.caption, { color: PALETTE.inkSoft }]}>
+                <Text style={{ fontWeight: '700', color: PALETTE.ink }}>操作对应：</Text>
+                {guidance.shootingRule}
+              </Text>
+              <Text style={[TYPE.caption, { color: PALETTE.inkSoft }]}>
+                <Text style={{ fontWeight: '700', color: PALETTE.ink }}>时长变化：</Text>
+                {guidance.devEffect}
+              </Text>
+              <View style={{ gap: 3, paddingTop: 2 }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: PALETTE.ink }}>
+                  这样操作会带来什么效果：
+                </Text>
+                {guidance.visualEffects.map((line, i) => (
+                  <Text key={i} style={[TYPE.caption, { color: PALETTE.inkSoft }]}>
+                    • {line}
+                  </Text>
+                ))}
+              </View>
+              <Text
+                style={{
+                  fontSize: 11.5,
+                  lineHeight: 17,
+                  color: PALETTE.hint,
+                  paddingTop: 4,
+                  borderTopWidth: 1,
+                  borderTopColor: PALETTE.border,
+                }}
+              >
+                提示：{guidance.caution}
+              </Text>
             </View>
           </View>
         )}
 
         {/* B&W Developer & Dilution Picker */}
         {resolved.template.supportsDeveloperPicker && (
-          <View style={{ gap: 6, paddingTop: 4, borderTopWidth: 1, borderTopColor: PAPER.rule }}>
-            <Text style={{ fontSize: 13, fontWeight: '700', color: PAPER.ink }}>
+          <View style={{ gap: 6, paddingTop: 6, borderTopWidth: 1, borderTopColor: PALETTE.border }}>
+            <Text style={{ fontSize: 13, fontWeight: '700', color: PALETTE.ink }}>
               显影液与稀释比（20°C 参考）
             </Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
@@ -561,14 +891,15 @@ export function ManuscriptWorkbench({
                       paddingHorizontal: 10,
                       paddingVertical: 7,
                       borderRadius: 8,
-                      backgroundColor: active ? PAPER.ink : PAPER.well,
+                      backgroundColor: active ? PALETTE.ink : PALETTE.well,
                     }}
                   >
                     <Text
                       style={{
-                        fontSize: 12,
+                        fontFamily: FONT.mono,
+                        fontSize: 11.5,
                         fontWeight: '600',
-                        color: active ? '#fff' : PAPER.ink,
+                        color: active ? '#fff' : PALETTE.ink,
                       }}
                     >
                       {dev.name} {dev.dilution}
@@ -581,11 +912,11 @@ export function ManuscriptWorkbench({
         )}
 
         {/* Water Temp & Compensation */}
-        <View style={{ gap: 8, paddingTop: 4, borderTopWidth: 1, borderTopColor: PAPER.rule }}>
+        <View style={{ gap: 8, paddingTop: 6, borderTopWidth: 1, borderTopColor: PALETTE.border }}>
           <View style={s.spread}>
             <View style={[s.row, { gap: 5 }]}>
-              <Thermometer size={14} color={PAPER.blueInk} />
-              <Text style={{ fontSize: 13, fontWeight: '700', color: PAPER.ink }}>实际药液温度</Text>
+              <Thermometer size={14} color={PALETTE.ink} />
+              <Text style={{ fontSize: 13, fontWeight: '700', color: PALETTE.ink }}>实际药液温度</Text>
             </View>
             <View style={[s.row, { gap: 8 }]}>
               <Pressable
@@ -601,14 +932,14 @@ export function ManuscriptWorkbench({
                   width: 34,
                   height: 34,
                   borderRadius: 8,
-                  backgroundColor: PAPER.well,
+                  backgroundColor: PALETTE.well,
                   alignItems: 'center',
                   justifyContent: 'center',
                 }}
               >
-                <Minus size={15} color={PAPER.ink} />
+                <Minus size={15} color={PALETTE.ink} />
               </Pressable>
-              <HandNumText style={{ fontSize: 18, minWidth: 62, textAlign: 'center' }}>
+              <HandNumText style={{ fontSize: 16, minWidth: 64, textAlign: 'center' }}>
                 {manuscript.waterTempC.toFixed(1)}°C
               </HandNumText>
               <Pressable
@@ -624,12 +955,12 @@ export function ManuscriptWorkbench({
                   width: 34,
                   height: 34,
                   borderRadius: 8,
-                  backgroundColor: PAPER.well,
+                  backgroundColor: PALETTE.well,
                   alignItems: 'center',
                   justifyContent: 'center',
                 }}
               >
-                <Plus size={15} color={PAPER.ink} />
+                <Plus size={15} color={PALETTE.ink} />
               </Pressable>
             </View>
           </View>
@@ -643,7 +974,7 @@ export function ManuscriptWorkbench({
               style={[
                 s.spread,
                 {
-                  backgroundColor: manuscript.applyTempComp ? PAPER.stampGreenBg : PAPER.well,
+                  backgroundColor: manuscript.applyTempComp ? PALETTE.greenBg : PALETTE.well,
                   paddingHorizontal: 10,
                   paddingVertical: 8,
                   borderRadius: 8,
@@ -654,7 +985,7 @@ export function ManuscriptWorkbench({
                 style={{
                   fontSize: 12,
                   fontWeight: '600',
-                  color: manuscript.applyTempComp ? PAPER.stampGreen : PAPER.ink,
+                  color: manuscript.applyTempComp ? PALETTE.green : PALETTE.ink,
                   flex: 1,
                 }}
               >
@@ -667,7 +998,7 @@ export function ManuscriptWorkbench({
 
           {resolved.template.supportsRollExhaustion && (
             <View style={s.spread}>
-              <Text style={{ fontSize: 13, fontWeight: '600', color: PAPER.ink }}>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: PALETTE.ink }}>
                 本套彩药已冲卷数
               </Text>
               <View style={[s.row, { gap: 8 }]}>
@@ -678,20 +1009,20 @@ export function ManuscriptWorkbench({
                     width: 32,
                     height: 32,
                     borderRadius: 7,
-                    backgroundColor: PAPER.well,
+                    backgroundColor: PALETTE.well,
                     alignItems: 'center',
                     justifyContent: 'center',
                   }}
                 >
-                  <Minus size={14} color={PAPER.ink} />
+                  <Minus size={14} color={PALETTE.ink} />
                 </Pressable>
                 <Text
                   style={{
                     fontFamily: FONT.mono,
-                    fontSize: 13,
+                    fontSize: 12.5,
                     fontWeight: '700',
-                    color: manuscript.kitRollCount >= 5 ? PAPER.stampAmber : PAPER.ink,
-                    minWidth: 52,
+                    color: manuscript.kitRollCount >= 5 ? PALETTE.amber : PALETTE.ink,
+                    minWidth: 54,
                     textAlign: 'center',
                   }}
                 >
@@ -704,12 +1035,12 @@ export function ManuscriptWorkbench({
                     width: 32,
                     height: 32,
                     borderRadius: 7,
-                    backgroundColor: PAPER.well,
+                    backgroundColor: PALETTE.well,
                     alignItems: 'center',
                     justifyContent: 'center',
                   }}
                 >
-                  <Plus size={14} color={PAPER.ink} />
+                  <Plus size={14} color={PALETTE.ink} />
                 </Pressable>
               </View>
             </View>
@@ -717,8 +1048,8 @@ export function ManuscriptWorkbench({
         </View>
 
         {/* Stage 0 Pre-bath Toggles */}
-        <View style={{ gap: 6, paddingTop: 4, borderTopWidth: 1, borderTopColor: PAPER.rule }}>
-          <Text style={{ fontSize: 13, fontWeight: '700', color: PAPER.ink }}>第 0 浴前置工序</Text>
+        <View style={{ gap: 6, paddingTop: 6, borderTopWidth: 1, borderTopColor: PALETTE.border }}>
+          <Text style={{ fontSize: 13, fontWeight: '700', color: PALETTE.ink }}>第 0 浴前置工序</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             <Pressable
               testID="toggle-presoak"
@@ -734,14 +1065,14 @@ export function ManuscriptWorkbench({
                 paddingHorizontal: 10,
                 paddingVertical: 8,
                 borderRadius: 8,
-                backgroundColor: manuscript.preSoak ? PAPER.ink : PAPER.well,
+                backgroundColor: manuscript.preSoak ? PALETTE.ink : PALETTE.well,
               }}
             >
               <Text
                 style={{
                   fontSize: 12,
                   fontWeight: '600',
-                  color: manuscript.preSoak ? '#fff' : PAPER.ink,
+                  color: manuscript.preSoak ? '#fff' : PALETTE.ink,
                 }}
               >
                 {manuscript.preSoak ? '✓ ' : ''}入罐温水预湿（1 min）
@@ -761,14 +1092,14 @@ export function ManuscriptWorkbench({
                 paddingHorizontal: 10,
                 paddingVertical: 8,
                 borderRadius: 8,
-                backgroundColor: manuscript.remjetPrewash ? PAPER.stampRed : PAPER.well,
+                backgroundColor: manuscript.remjetPrewash ? PALETTE.accent : PALETTE.well,
               }}
             >
               <Text
                 style={{
                   fontSize: 12,
                   fontWeight: '600',
-                  color: manuscript.remjetPrewash ? '#fff' : PAPER.ink,
+                  color: manuscript.remjetPrewash ? '#fff' : PALETTE.ink,
                 }}
               >
                 {manuscript.remjetPrewash ? '✓ ' : ''}Remjet 碳层脱碳预洗（3 min）
@@ -778,11 +1109,11 @@ export function ManuscriptWorkbench({
         </View>
 
         {/* Agitation Pattern */}
-        <View style={{ gap: 6, paddingTop: 4, borderTopWidth: 1, borderTopColor: PAPER.rule }}>
+        <View style={{ gap: 6, paddingTop: 6, borderTopWidth: 1, borderTopColor: PALETTE.border }}>
           <View style={s.spread}>
-            <Text style={{ fontSize: 13, fontWeight: '700', color: PAPER.ink }}>搅拌节奏（驱动语音节拍）</Text>
-            <Text style={{ fontFamily: FONT.mono, fontSize: 11, color: PAPER.blueInk }}>
-              共 {totalCues} 个定时节点
+            <Text style={{ fontSize: 13, fontWeight: '700', color: PALETTE.ink }}>搅拌节奏（定时播报）</Text>
+            <Text style={{ fontFamily: FONT.mono, fontSize: 11, color: PALETTE.hint }}>
+              共 {totalCues} 个节点
             </Text>
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
@@ -799,14 +1130,14 @@ export function ManuscriptWorkbench({
                     paddingHorizontal: 10,
                     paddingVertical: 7,
                     borderRadius: 8,
-                    backgroundColor: active ? PAPER.blueInk : PAPER.well,
+                    backgroundColor: active ? PALETTE.ink : PALETTE.well,
                   }}
                 >
                   <Text
                     style={{
                       fontSize: 12,
                       fontWeight: '600',
-                      color: active ? '#fff' : PAPER.ink,
+                      color: active ? '#fff' : PALETTE.ink,
                     }}
                   >
                     {pat.label}
@@ -821,12 +1152,10 @@ export function ManuscriptWorkbench({
       {/* 4. Editable Bath Timeline */}
       <ManuscriptCard testID="manuscript-timeline" holes={10}>
         <View style={s.spread}>
-          <View>
-            <Text style={{ fontFamily: FONT.serif, fontSize: 16, fontWeight: '700', color: PAPER.ink }}>
-              三、逐浴手稿时间表
-            </Text>
-            <Text style={{ fontFamily: FONT.mono, fontSize: 11, color: PAPER.hint }}>
-              共 {resolved.steps.length} 浴 · 预计全程 {formatDurationCompact(resolved.totalSeconds)}
+          <View style={{ gap: 2 }}>
+            <Text style={TYPE.sectionTitle}>三、逐浴手稿时间表</Text>
+            <Text style={{ fontFamily: FONT.mono, fontSize: 11, color: PALETTE.hint }}>
+              {resolved.steps.length} 浴 · 全程 {formatDurationCompact(resolved.totalSeconds)}
               {primaryStep ? ` · 主显影 ${formatDurationCompact(primaryStep.duration_s)}` : ''}
             </Text>
           </View>
@@ -837,22 +1166,22 @@ export function ManuscriptWorkbench({
                 onPress={() => patch({ stepOverrides: {} })}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}
               >
-                <RotateCcw size={12} color={PAPER.stampRed} />
-                <Text style={{ fontSize: 11, fontWeight: '700', color: PAPER.stampRed }}>重置时长</Text>
+                <RotateCcw size={12} color={PALETTE.accent} />
+                <Text style={{ fontSize: 11.5, fontWeight: '700', color: PALETTE.accent }}>重置</Text>
               </Pressable>
             )}
             <Pressable
               accessibilityRole="button"
               onPress={() => setShowAllStepsDetail((v) => !v)}
             >
-              <Text style={{ fontSize: 12, fontWeight: '600', color: PAPER.blueInk }}>
+              <Text style={{ fontSize: 12, fontWeight: '600', color: PALETTE.inkSoft }}>
                 {showAllStepsDetail ? '简洁视图' : '展开要点'}
               </Text>
             </Pressable>
           </View>
         </View>
 
-        <View style={{ gap: 0 }}>
+        <View>
           {resolved.steps.map((st, idx) => {
             const overridden = manuscript.stepOverrides[st.key]?.duration_s !== undefined
             const deltaStep = (st.duration_s ?? 0) >= 600 ? 30 : 15
@@ -864,29 +1193,31 @@ export function ManuscriptWorkbench({
                   paddingVertical: 10,
                   borderTopWidth: idx === 0 ? 1 : 0,
                   borderBottomWidth: 1,
-                  borderColor: PAPER.rule,
+                  borderColor: PALETTE.border,
                   gap: 6,
                 }}
               >
                 <View style={s.spread}>
                   <View style={{ flex: 1, gap: 2 }}>
-                    <View style={[s.row, { gap: 6 }]}>
+                    <View style={[s.row, { gap: 7 }]}>
                       <Text
                         style={{
                           fontFamily: FONT.mono,
                           fontSize: 11,
                           fontWeight: '700',
-                          color: st.isStageZero ? PAPER.stampRed : PAPER.hint,
+                          color: st.isStageZero ? PALETTE.accent : PALETTE.muted,
                         }}
                       >
-                        {st.isStageZero ? '00' : String(idx + (resolved.steps[0]?.isStageZero ? 0 : 1)).padStart(2, '0')}
+                        {st.isStageZero
+                          ? '00'
+                          : String(idx + (resolved.steps[0]?.isStageZero ? 0 : 1)).padStart(2, '0')}
                       </Text>
                       <Text
                         style={{
-                          fontFamily: FONT.serif,
-                          fontSize: 15,
+                          fontFamily: FONT.sans,
+                          fontSize: 14.5,
                           fontWeight: '700',
-                          color: st.isPrimaryDev ? PAPER.stampRed : PAPER.ink,
+                          color: st.isPrimaryDev ? PALETTE.accent : PALETTE.ink,
                         }}
                         numberOfLines={1}
                       >
@@ -897,8 +1228,8 @@ export function ManuscriptWorkbench({
                           style={{
                             fontSize: 10,
                             fontWeight: '700',
-                            color: PAPER.stampRed,
-                            backgroundColor: PAPER.stampRedBg,
+                            color: PALETTE.accent,
+                            backgroundColor: PALETTE.accentBg,
                             paddingHorizontal: 5,
                             paddingVertical: 1,
                             borderRadius: 4,
@@ -908,9 +1239,9 @@ export function ManuscriptWorkbench({
                         </Text>
                       )}
                     </View>
-                    <Text style={{ fontSize: 12, color: PAPER.hint }}>
+                    <Text style={TYPE.caption}>
                       {st.bath} · {st.temperature_c !== null ? `${st.temperature_c}°C` : '室温'}
-                      {st.cues.length > 0 ? ` · ${st.cues.length} 次搅拌提示` : ''}
+                      {st.cues.length > 0 ? ` · ${st.cues.length} 次提示` : ''}
                     </Text>
                   </View>
 
@@ -924,25 +1255,25 @@ export function ManuscriptWorkbench({
                         width: 30,
                         height: 30,
                         borderRadius: 7,
-                        backgroundColor: PAPER.well,
+                        backgroundColor: PALETTE.well,
                         alignItems: 'center',
                         justifyContent: 'center',
                       }}
                     >
-                      <Minus size={13} color={PAPER.ink} />
+                      <Minus size={13} color={PALETTE.ink} />
                     </Pressable>
                     <View style={{ minWidth: 54, alignItems: 'center' }}>
                       <HandNumText
                         style={{
-                          fontSize: 17,
-                          color: overridden ? PAPER.stampRed : PAPER.ink,
+                          fontSize: 15,
+                          color: overridden ? PALETTE.accent : PALETTE.ink,
                         }}
                       >
                         {formatDurationCompact(st.duration_s)}
                       </HandNumText>
                       {overridden && (
                         <Pressable onPress={() => resetStepOverride(st.key)}>
-                          <Text style={{ fontSize: 10, color: PAPER.blueInk }}>恢复</Text>
+                          <Text style={{ fontSize: 10, color: PALETTE.hint }}>恢复</Text>
                         </Pressable>
                       )}
                     </View>
@@ -955,20 +1286,20 @@ export function ManuscriptWorkbench({
                         width: 30,
                         height: 30,
                         borderRadius: 7,
-                        backgroundColor: PAPER.well,
+                        backgroundColor: PALETTE.well,
                         alignItems: 'center',
                         justifyContent: 'center',
                       }}
                     >
-                      <Plus size={13} color={PAPER.ink} />
+                      <Plus size={13} color={PALETTE.ink} />
                     </Pressable>
                   </View>
                 </View>
 
                 {showAllStepsDetail && (
                   <View style={{ paddingLeft: 22, gap: 2 }}>
-                    <Text style={{ fontSize: 12, color: PAPER.blueInk }}>搅拌：{st.agitation}</Text>
-                    <Text style={{ fontSize: 12, color: PAPER.hint }}>核对：{st.check}</Text>
+                    <Text style={[TYPE.caption, { color: PALETTE.inkSoft }]}>搅拌：{st.agitation}</Text>
+                    <Text style={TYPE.caption}>核对：{st.check}</Text>
                   </View>
                 )}
               </View>
@@ -977,26 +1308,22 @@ export function ManuscriptWorkbench({
         </View>
 
         <View style={{ gap: 5 }}>
-          <Text style={{ fontSize: 12, fontWeight: '600', color: PAPER.hint }}>
-            冲前手写批注（将自动印在冲后摄影师手记上）
-          </Text>
+          <Text style={TYPE.caption}>冲前备注（同步印在冲后摄影师手记上）</Text>
           <TextInput
             testID="manuscript-note-input"
             value={manuscript.photographerNote}
             onChangeText={(photographerNote) => patch({ photographerNote })}
-            placeholder="例如：阴雨天高感手持，试迫冲 +2 档保留街灯质感"
-            placeholderTextColor="#948c7a"
+            placeholder="例如：过期 E100VS，按卖家建议 EI 25 拍摄，冲洗拉冲 -2 档压底灰"
+            placeholderTextColor={PALETTE.muted}
             multiline
             style={{
-              fontFamily: FONT.serif,
-              fontSize: 14,
-              color: PAPER.blueInk,
-              backgroundColor: PAPER.bg,
+              ...TYPE.note,
+              backgroundColor: PALETTE.paperWarm,
               borderWidth: 1,
-              borderColor: PAPER.rule,
+              borderColor: PALETTE.border,
               borderRadius: 8,
-              paddingHorizontal: 10,
-              paddingVertical: 8,
+              paddingHorizontal: 11,
+              paddingVertical: 9,
               minHeight: 54,
               textAlignVertical: 'top',
             }}
@@ -1004,27 +1331,25 @@ export function ManuscriptWorkbench({
         </View>
       </ManuscriptCard>
 
-      {/* 5. Pre-Darkroom Voice Narration Panel */}
+      {/* 5. Harmonized Archival Voice Narration Card */}
       <View
         testID="manuscript-narration"
         style={{
-          backgroundColor: '#1d2426',
+          backgroundColor: PALETTE.well,
           borderRadius: 12,
           padding: 14,
           gap: 10,
           borderWidth: 1,
-          borderColor: '#323d40',
+          borderColor: PALETTE.borderStrong,
         }}
       >
         <View style={s.spread}>
           <View style={[s.row, { gap: 7 }]}>
-            <Volume2 size={16} color="#FFDB44" />
-            <Text style={{ fontSize: 15, fontWeight: '700', color: '#F3F6F3' }}>
-              四、暗房陪冲语音旁白
-            </Text>
+            <Volume2 size={16} color={PALETTE.accent} />
+            <Text style={TYPE.sectionTitle}>四、暗房陪冲语音旁白</Text>
           </View>
-          <Text style={{ fontFamily: FONT.mono, fontSize: 11, color: '#9eb1b4' }}>
-            {narration.source === 'ai' ? 'AI 已预生成 · 可离线' : '离线模板已就绪'}
+          <Text style={{ fontFamily: FONT.mono, fontSize: 11, color: PALETTE.hint }}>
+            {narration.source === 'ai' ? 'AI 已预生成' : '离线模板已就绪'}
           </Text>
         </View>
 
@@ -1040,18 +1365,20 @@ export function ManuscriptWorkbench({
                 onPress={() => onChangeTone(tone)}
                 style={{
                   flex: 1,
-                  minHeight: 38,
+                  minHeight: 36,
                   borderRadius: 8,
                   alignItems: 'center',
                   justifyContent: 'center',
-                  backgroundColor: active ? '#FFDB44' : '#2a3437',
+                  backgroundColor: active ? PALETTE.ink : PALETTE.card,
+                  borderWidth: 1,
+                  borderColor: active ? PALETTE.ink : PALETTE.border,
                 }}
               >
                 <Text
                   style={{
-                    fontSize: 12,
+                    fontSize: 12.5,
                     fontWeight: '700',
-                    color: active ? '#151b1c' : '#d5e0e2',
+                    color: active ? '#fff' : PALETTE.inkSoft,
                   }}
                 >
                   {NARRATION_TONES[tone].label}
@@ -1063,24 +1390,20 @@ export function ManuscriptWorkbench({
 
         <View
           style={{
-            backgroundColor: '#14191b',
+            backgroundColor: PALETTE.card,
             borderRadius: 9,
             padding: 11,
             gap: 5,
             borderWidth: 1,
-            borderColor: '#2a3437',
+            borderColor: PALETTE.border,
           }}
         >
-          <Text style={{ fontSize: 11, fontWeight: '700', color: '#FFDB44', letterSpacing: 0.5 }}>
-            开场旁白预览（进入暗房后全程离线播报）
-          </Text>
-          <Text style={{ fontSize: 13, lineHeight: 20, color: '#e4ecee' }}>
-            「{narration.opening}」
-          </Text>
+          <Text style={TYPE.kicker}>开场旁白预览 · 进入暗房后全程离线播报</Text>
+          <Text style={[TYPE.body, { color: PALETTE.ink }]}>「{narration.opening}」</Text>
         </View>
 
         {!!aiError && (
-          <Text style={{ fontSize: 12, color: '#ff9b85' }}>{aiError}</Text>
+          <Text style={{ fontSize: 12, color: PALETTE.accent }}>{aiError}</Text>
         )}
 
         <View style={[s.row, { gap: 8 }]}>
@@ -1091,11 +1414,11 @@ export function ManuscriptWorkbench({
               onPress={aiBusy ? onCancelAiNarration : onGenerateAiNarration}
               style={{
                 flex: 1,
-                minHeight: 42,
+                minHeight: 40,
                 borderRadius: 9,
-                backgroundColor: aiBusy ? '#4a3531' : '#2e3c40',
+                backgroundColor: aiBusy ? PALETTE.accentBg : PALETTE.card,
                 borderWidth: 1,
-                borderColor: '#4c6066',
+                borderColor: aiBusy ? PALETTE.accentBorder : PALETTE.borderStrong,
                 flexDirection: 'row',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -1103,8 +1426,8 @@ export function ManuscriptWorkbench({
                 paddingHorizontal: 12,
               }}
             >
-              <Sparkles size={14} color="#FFDB44" />
-              <Text style={{ fontSize: 13, fontWeight: '700', color: '#F3F6F3' }}>
+              <Sparkles size={14} color={PALETTE.accent} />
+              <Text style={{ fontSize: 13, fontWeight: '700', color: PALETTE.ink }}>
                 {aiBusy ? '取消生成…' : '用 AI 生成本卷专属陪冲旁白'}
               </Text>
             </Pressable>
@@ -1114,16 +1437,18 @@ export function ManuscriptWorkbench({
               onPress={onOpenSettings}
               style={{
                 flex: 1,
-                minHeight: 40,
+                minHeight: 38,
                 borderRadius: 9,
-                backgroundColor: '#252e30',
+                backgroundColor: PALETTE.card,
+                borderWidth: 1,
+                borderColor: PALETTE.border,
                 alignItems: 'center',
                 justifyContent: 'center',
                 paddingHorizontal: 12,
               }}
             >
-              <Text style={{ fontSize: 12, color: '#b8c8ca' }}>
-                已就绪离线旁白 · 配置个人模型后可 AI 定制台词 ↗
+              <Text style={{ fontSize: 12, color: PALETTE.hint }}>
+                离线旁白已就绪 · 如需 AI 定制台词可在设置中配置模型 ↗
               </Text>
             </Pressable>
           )}

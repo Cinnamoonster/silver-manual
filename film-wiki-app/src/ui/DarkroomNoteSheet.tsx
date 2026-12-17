@@ -22,8 +22,9 @@ import {
   HandNumText,
   HandUnderline,
   ManuscriptCard,
-  PAPER,
+  PALETTE,
   RubberStamp,
+  TYPE,
 } from './handwriting'
 import { C, style as s } from './kit'
 
@@ -135,45 +136,32 @@ export function DarkroomNoteSheet({
 
   return (
     <ManuscriptCard testID="darkroom-note-sheet" holes={12}>
-      <View style={[s.spread, { borderBottomWidth: 1, borderBottomColor: PAPER.rule, paddingBottom: 8 }]}>
+      <View
+        style={[
+          s.spread,
+          { borderBottomWidth: 1, borderBottomColor: PALETTE.border, paddingBottom: 9 },
+        ]}
+      >
         <View style={{ gap: 2 }}>
-          <Text
-            style={{
-              fontFamily: FONT.mono,
-              fontSize: 11,
-              fontWeight: '700',
-              letterSpacing: 1.1,
-              color: PAPER.hint,
-            }}
-          >
-            DARKROOM NOTE · 摄影师手记
-          </Text>
-          <Text style={{ fontFamily: FONT.mono, fontSize: 11, color: PAPER.hint }}>
+          <Text style={TYPE.kicker}>DARKROOM NOTE · 摄影师手记</Text>
+          <Text style={{ fontFamily: FONT.mono, fontSize: 11, color: PALETTE.hint }}>
             {data.serial} · {data.dateText}
           </Text>
         </View>
-        <RubberStamp label={data.stampLabel} tone={data.stampTone} rotate={-3} />
+        <RubberStamp label={data.stampLabel} tone={data.stampTone} rotate={-2} />
       </View>
 
       <View style={[s.row, { gap: 12, alignItems: 'center' }]}>
         <SheetFilmBadge item={linked} format={data.format} />
         <View style={{ flex: 1, gap: 4 }}>
-          <Text
-            style={{
-              fontFamily: FONT.serif,
-              fontSize: 20,
-              fontWeight: '700',
-              color: PAPER.ink,
-            }}
-            numberOfLines={2}
-          >
+          <Text style={TYPE.cardTitle} numberOfLines={2}>
             {shortFilmTitle(data.filmName)}
           </Text>
-          <HandUnderline width={96} color={PAPER.stampRed} />
-          <Text style={{ fontFamily: FONT.serif, fontSize: 14, color: PAPER.blueInk }} numberOfLines={2}>
+          <HandUnderline width={72} color={PALETTE.accent} />
+          <Text style={{ fontFamily: FONT.sans, fontSize: 13.5, fontWeight: '600', color: PALETTE.inkSoft }} numberOfLines={2}>
             {data.processTitle}
           </Text>
-          <Text style={{ fontFamily: FONT.mono, fontSize: 11, color: PAPER.hint }}>
+          <Text style={{ fontFamily: FONT.mono, fontSize: 11, color: PALETTE.hint }}>
             {data.format} · {data.nominalIso || '标称未记'} · 实拍 EI {data.shotEi || '未记'}
           </Text>
         </View>
@@ -181,19 +169,19 @@ export function DarkroomNoteSheet({
 
       <View
         style={{
-          backgroundColor: PAPER.bg,
+          backgroundColor: PALETTE.paperWarm,
           borderRadius: 9,
           borderWidth: 1,
-          borderColor: PAPER.rule,
+          borderColor: PALETTE.border,
           padding: 10,
           gap: 6,
         }}
       >
         <View style={s.spread}>
-          <Text style={{ fontFamily: FONT.mono, fontSize: 11, fontWeight: '700', color: PAPER.ink }}>
+          <Text style={{ fontFamily: FONT.mono, fontSize: 11, fontWeight: '700', color: PALETTE.ink }}>
             逐浴计划 vs 实测偏差
           </Text>
-          <Text style={{ fontFamily: FONT.mono, fontSize: 11, color: PAPER.hint }}>
+          <Text style={{ fontFamily: FONT.mono, fontSize: 11, color: PALETTE.hint }}>
             总计 {formatDurationCompact(data.totalPlanned_s)} →{' '}
             {data.totalActual_s > 0 ? formatDurationCompact(data.totalActual_s) : '—'}
           </Text>
@@ -207,10 +195,10 @@ export function DarkroomNoteSheet({
                 : (row.delta_s > 0 ? '+' : '') + row.delta_s + 's'
           const deltaColor =
             row.status === 'ok'
-              ? PAPER.stampGreen
+              ? PALETTE.green
               : row.status === 'incomplete'
-                ? PAPER.hint
-                : PAPER.stampRed
+                ? PALETTE.muted
+                : PALETTE.accent
           return (
             <View
               key={row.step_id}
@@ -220,29 +208,29 @@ export function DarkroomNoteSheet({
                 gap: 6,
                 paddingVertical: 5,
                 borderTopWidth: 1,
-                borderTopColor: PAPER.rule,
+                borderTopColor: PALETTE.border,
               }}
             >
-              <Text style={{ fontFamily: FONT.mono, fontSize: 11, color: PAPER.hint, width: 20 }}>
+              <Text style={{ fontFamily: FONT.mono, fontSize: 11, color: PALETTE.muted, width: 20 }}>
                 {String(row.index).padStart(2, '0')}
               </Text>
               <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 13, fontWeight: '700', color: PAPER.ink }} numberOfLines={1}>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: PALETTE.ink }} numberOfLines={1}>
                   {row.name}
                 </Text>
-                <Text style={{ fontSize: 11, color: PAPER.hint }} numberOfLines={1}>
+                <Text style={{ fontSize: 11, color: PALETTE.hint }} numberOfLines={1}>
                   {row.bath}
                   {row.tempC !== null ? ` · ${row.tempC}°C` : ''}
                 </Text>
               </View>
-              <HandNumText style={{ fontSize: 13, color: PAPER.hint }}>
+              <HandNumText style={{ fontSize: 12.5, color: PALETTE.hint }}>
                 {formatDurationCompact(row.planned_s)}
               </HandNumText>
-              <Text style={{ fontSize: 11, color: PAPER.hint }}>→</Text>
-              <HandNumText style={{ fontSize: 14, color: PAPER.ink }}>
+              <Text style={{ fontSize: 11, color: PALETTE.muted }}>→</Text>
+              <HandNumText style={{ fontSize: 13, color: PALETTE.ink }}>
                 {row.actual_s === null ? '—' : formatDurationCompact(row.actual_s)}
               </HandNumText>
-              <View style={{ minWidth: 46, alignItems: 'flex-end' }}>
+              <View style={{ minWidth: 44, alignItems: 'flex-end' }}>
                 <Text style={{ fontFamily: FONT.mono, fontSize: 11, fontWeight: '700', color: deltaColor }}>
                   {deltaLabel}
                 </Text>
@@ -270,44 +258,40 @@ export function DarkroomNoteSheet({
           style={{
             borderWidth: 1,
             borderStyle: 'dashed',
-            borderColor: '#cbbda2',
+            borderColor: PALETTE.borderStrong,
             borderRadius: 8,
-            paddingVertical: 14,
+            paddingVertical: 13,
             paddingHorizontal: 12,
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'center',
             gap: 8,
-            backgroundColor: PAPER.bg,
+            backgroundColor: PALETTE.paperWarm,
           }}
         >
-          <Camera size={15} color={PAPER.hint} />
-          <Text style={{ fontSize: 12, color: PAPER.hint }}>
-            扫描成片后在下方添加样片，即可自动嵌入本页暗房手记
-          </Text>
+          <Camera size={14} color={PALETTE.hint} />
+          <Text style={TYPE.caption}>扫描成片后在下方添加样片，即可自动嵌入本页暗房手记</Text>
         </View>
       )}
 
-      <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: PAPER.rule, paddingTop: 8 }}>
-        <Text style={{ fontFamily: FONT.mono, fontSize: 11, fontWeight: '700', color: PAPER.hint }}>
-          手写观片与暗房批注
-        </Text>
+      <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: PALETTE.border, paddingTop: 9 }}>
+        <Text style={TYPE.kicker}>观片与暗房批注</Text>
         {data.preNote ? <HandNoteText>冲前批注：{data.preNote}</HandNoteText> : null}
         {data.observation ? <HandNoteText>底片观察：{data.observation}</HandNoteText> : null}
         {data.rating ? <HandNoteText>主观评语：{data.rating}</HandNoteText> : null}
         {data.postNotes ? <HandNoteText>偏差记录：{data.postNotes}</HandNoteText> : null}
         {data.tempLogs.length > 0 ? (
-          <Text style={{ fontFamily: FONT.mono, fontSize: 12, color: PAPER.stampRed }}>
+          <Text style={{ fontFamily: FONT.mono, fontSize: 12, color: PALETTE.accent }}>
             实测液温：{data.tempLogs.join(' · ')}
           </Text>
         ) : null}
         {data.runNotes.length > 0 ? (
-          <Text style={{ fontFamily: FONT.mono, fontSize: 12, color: PAPER.hint }}>
+          <Text style={{ fontFamily: FONT.mono, fontSize: 12, color: PALETTE.hint }}>
             暗房事件：{data.runNotes.join(' · ')}
           </Text>
         ) : null}
         {!data.preNote && !data.observation && !data.rating && !data.postNotes && (
-          <HandNoteText style={{ color: PAPER.hint }}>
+          <HandNoteText style={{ color: PALETTE.hint }}>
             在下方填写底片观察、个人评价与偏差备注，手记页会实时同步更新。
           </HandNoteText>
         )}
@@ -322,7 +306,7 @@ export function DarkroomNoteSheet({
             void handleExport()
           }}
           style={({ pressed }) => ({
-            backgroundColor: PAPER.ink,
+            backgroundColor: PALETTE.ink,
             minHeight: 42,
             borderRadius: 9,
             flexDirection: 'row',
