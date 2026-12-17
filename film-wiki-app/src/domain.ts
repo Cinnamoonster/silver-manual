@@ -687,6 +687,24 @@ export function select(input: Snapshot, d: PlanDraft, latest: PlanDraft) {
   const recipe = input.recipes.find((a) => a.id === d.proposal.recipe_version_id)!
   return snapshotPlan(input, recipe.title, recipe.mode, recipe.steps, { ...d, review_state: 'selected' })
 }
+export function quickPlan(input: Snapshot, recipe: Recipe): RunPlan {
+  const issues = recipeIssues(recipe)
+  if (issues.some((x) => x.severity === 'error' || x.severity === 'needs_input')) {
+    throw Error(issues[0]!.message)
+  }
+  if (!input.rolls.length) throw Error('请先关联这一卷')
+  const nextInput: Snapshot = {
+    ...input,
+    recipes: [recipe, ...input.recipes.filter((x) => x.id !== recipe.id)],
+    goal: {
+      ...input.goal,
+      process: recipe.goal || input.goal.process,
+      polarity: recipe.polarity || input.goal.polarity,
+      color: recipe.color || input.goal.color,
+    },
+  }
+  return snapshotPlan(nextInput, recipe.title, recipe.mode, recipe.steps, null)
+}
 export function drill(input: Snapshot): RunPlan {
   return snapshotPlan(
     { ...input, recipes: [], chemicals: [], equipment: null },

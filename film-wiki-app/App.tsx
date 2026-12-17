@@ -465,13 +465,20 @@ function Mobile({
         return <Archives journal={j} settings={settings} open={(session) => go({ page: 'record', session })} />
       case 'record':
         return (
-          <Record journal={j} r={route.session} back={back} done={() => set([{ page: 'archives' }])} />
+          <Record
+            journal={j}
+            catalog={catalog}
+            r={route.session}
+            back={back}
+            done={() => set([{ page: 'archives' }])}
+          />
         )
       case 'run':
         return (
           <RuntimeScreen
             {...route}
             mode={prefs.mode}
+            narration={j.read('narration', route.plan.run_plan_id)}
             onBack={back}
             onSave={(r) => j.put('run', r, r.id)}
             onFinish={(session) => set([{ page: 'archives' }, { page: 'record', session }])}

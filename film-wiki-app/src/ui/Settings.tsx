@@ -28,6 +28,7 @@ import {
   type ProviderCapabilityReport,
   type Budget,
 } from '../planner'
+import { NARRATION_TONES, type NarrationTone } from '../planner/narration'
 import { description } from '../planner/profile'
 import { Body, H, Page, Fold, Btn, Field, Choice, C, style as s, Link } from './kit'
 const titles = {
@@ -83,6 +84,10 @@ export function Settings({
   const activeManifest = catalogSpec.manifest
   const [config, update] = useState(() => j.read('provider') ?? {})
   const [mode, voice] = useState<VoiceMode>(j.read('prefs')?.mode ?? 'companion')
+  const [narrationTone, setNarrationTone] = useState<NarrationTone>(
+    j.read('prefs')?.narrationTone ?? 'technician',
+  )
+  const [strictLab, setStrictLab] = useState<boolean>(Boolean(j.read('prefs')?.strictLab))
   const p = config.profile
   const [name, N] = useState(p?.display_name ?? '个人服务'),
     [url, U] = useState(p?.base_url ?? ''),
@@ -230,14 +235,39 @@ export function Settings({
   const report = config.report
   return (
     <Page title="设置" back={back}>
-      <H>语音与提示</H>
+      <H>语音与暗房偏好</H>
       <Choice
         value={voices[mode]}
         options={Object.values(voices)}
         change={(v) => {
           const m = (Object.keys(voices) as VoiceMode[]).find((x) => voices[x] === v)!
-          j.put('prefs', { stars: j.read('prefs')?.stars ?? [], mode: m })
+          const cur = j.read('prefs') ?? { mode: 'companion' as const, stars: [] as string[] }
+          j.put('prefs', { ...cur, mode: m })
           voice(m)
+        }}
+      />
+      <Body muted>默认陪冲旁白风格（工艺手稿页可随时按卷切换）</Body>
+      <Choice
+        value={NARRATION_TONES[narrationTone].label}
+        options={(Object.keys(NARRATION_TONES) as NarrationTone[]).map((k) => NARRATION_TONES[k].label)}
+        change={(label) => {
+          const tone = (Object.keys(NARRATION_TONES) as NarrationTone[]).find(
+            (k) => NARRATION_TONES[k].label === label,
+          )!
+          const cur = j.read('prefs') ?? { mode: 'companion' as const, stars: [] as string[] }
+          j.put('prefs', { ...cur, narrationTone: tone })
+          setNarrationTone(tone)
+        }}
+      />
+      <Body muted>工艺手稿启动定时器的校验方式</Body>
+      <Choice
+        value={strictLab ? '严格实验室校验' : '暗房快启（默认）'}
+        options={['暗房快启（默认）', '严格实验室校验']}
+        change={(v) => {
+          const next = v === '严格实验室校验'
+          const cur = j.read('prefs') ?? { mode: 'companion' as const, stars: [] as string[] }
+          j.put('prefs', { ...cur, strictLab: next })
+          setStrictLab(next)
         }}
       />
       <VoiceCheck />

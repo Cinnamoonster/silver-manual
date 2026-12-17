@@ -1,6 +1,8 @@
 import type { SQLiteDatabase } from 'expo-sqlite'
 import { checkedPlan, type RunSession, type VoiceMode } from './runtime/engine'
 import type { ProviderProfile, ProviderCapabilityReport, PlannerSession } from './planner'
+import type { NarrationScript, NarrationTone } from './planner/narration'
+import type { ManuscriptState } from './processLibrary'
 import { hash, JournalExportSchema } from './domain'
 import type { Roll, Recipe, Snapshot, PlanDraft, RunPlan, Equipment, Chemical } from './domain'
 
@@ -13,9 +15,17 @@ export type Outcome = {
 }
 export type Task = { id: string; input: Snapshot; session: PlannerSession }
 export type Review = { id: string; input: Snapshot; draft: PlanDraft }
+export type UserPrefs = {
+  mode: VoiceMode
+  stars: string[]
+  strictLab?: boolean
+  narrationTone?: NarrationTone
+}
 type Types = {
   roll: Roll
   setup: Snapshot
+  manuscript: ManuscriptState
+  narration: NarrationScript
   recipe: Recipe
   review: Review
   task: Task
@@ -24,7 +34,7 @@ type Types = {
   outcome: Outcome
   equipment_preset: Equipment
   chemical_preset: Chemical
-  prefs: { mode: VoiceMode; stars: string[] }
+  prefs: UserPrefs
   provider: { profile?: ProviderProfile; report?: ProviderCapabilityReport }
 }
 type Key = keyof Types

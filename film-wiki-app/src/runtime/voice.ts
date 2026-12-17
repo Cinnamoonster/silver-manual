@@ -9,6 +9,7 @@ import {
   type Clock,
   type RunSession,
 } from './engine'
+import type { NarrationScript } from '../planner/narration'
 
 export const modes = { essential: '必要提醒', companion: '陪冲', explain: '讲解' }
 type Intent =
@@ -83,11 +84,12 @@ export function answer(s: RunSession, now: Clock, intent: Intent['type']) {
   return status + time + command
 }
 export type Cue = { id: string; text: string; critical: boolean }
-export function dueCue(s: RunSession, now: Clock): Cue | null {
+export function dueCue(s: RunSession, now: Clock, narration?: NarrationScript | null): Cue | null {
   if (s.status !== 'active' || !s.anchor || s.end) return null
   const { elapsed, remaining, due } = timing(s, now)
   if (elapsed === null) return null
   const st = stepOf(s)
+  const stepScript = narration?.steps[st.step_id]
   const id = s.id + ':' + st.step_id + ':'
   const fresh = (key: string) => !s.events.some((e) => e.idempotency_key === id + key)
   if (due)
@@ -116,7 +118,13 @@ export function dueCue(s: RunSession, now: Clock): Cue | null {
       : null
   }
   if (remaining !== null && remaining <= 10000 && remaining > 9000 && fresh('prepare'))
-    return { id: id + 'prepare', text: '还有约十秒。请准备' + labels[st.end] + '。', critical: true }
+    return {
+      id: id + 'prepare',
+      text: stepScript?.closing
+        ? '还有约十秒。' + stepScript.closing
+        : '还有约十秒。请准备' + labels[st.end] + '。',
+      critical: true,
+    }
   if (
     !s.quiet &&
     s.mode !== 'essential' &&
@@ -131,7 +139,7 @@ export function dueCue(s: RunSession, now: Clock): Cue | null {
       text:
         s.mode === 'explain'
           ? answer(s, now, 'why')
-          : '请核对' + st.check + '。下一步，' + following(s),
+          : stepScript?.mid || '请核对' + st.check + '。下一步，' + following(s),
       critical: false,
     }
   }

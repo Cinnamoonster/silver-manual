@@ -17,9 +17,11 @@ import {
   ArrowLeft,
   ArrowUpFromLine,
   Check,
+  Eye,
   Mic,
   Moon,
   RotateCcw,
+  Sun,
   Timer,
   Volume2,
   VolumeX,
@@ -269,10 +271,12 @@ export function RuntimeScreen(props: RuntimeProps) {
   const [correctionSeconds, setCorrectionSeconds] = useState('')
   const [temp, setTemp] = useState('')
   const [showLog, setShowLog] = useState(false)
-  const black = s?.status === 'active' && s.black && !pending && !error
+  const [redSafe, setRedSafe] = useState(false)
+  const [darkLoading, setDarkLoading] = useState(false)
+  const black = (s?.status === 'active' && s.black && !pending && !error) || darkLoading
   useEffect(() => {
-    device.darkroomBars?.(black ? 'black' : 'dark')
-  }, [black])
+    device.darkroomBars?.(black || redSafe ? 'black' : 'dark')
+  }, [black, redSafe])
   useEffect(() => () => device.darkroomBars?.('normal'), [])
   useEffect(() => {
     setLateSeconds(late?.seconds?.toString() ?? '')
@@ -281,6 +285,62 @@ export function RuntimeScreen(props: RuntimeProps) {
   const drill = plan.kind === 'drill'
   const running = s?.status === 'active' && !pending && !late
   const film = plan.rolls[0]
+  const keepAwakePill = (
+    <View
+      testID="runtime-keep-awake-badge"
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        borderRadius: 99,
+        backgroundColor: redSafe ? '#210706' : '#1f3028',
+        borderWidth: 1,
+        borderColor: redSafe ? '#6b1e17' : '#35604b',
+      }}
+    >
+      <Sun size={11} color={redSafe ? '#e04f3e' : '#85e0a3'} />
+      <Text
+        style={{
+          fontSize: 11,
+          fontWeight: '700',
+          color: redSafe ? '#e04f3e' : '#9ee8b6',
+        }}
+      >
+        常亮中
+      </Text>
+    </View>
+  )
+  const redSafeBtn = s?.status === 'active' && !pending && !late && (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={redSafe ? '退出红黑护眼' : '暗房红黑护眼'}
+      testID="runtime-redsafe-toggle"
+      onPress={() => setRedSafe((v) => !v)}
+      style={({ pressed }) => ({
+        minWidth: 44,
+        minHeight: 44,
+        paddingHorizontal: 9,
+        borderRadius: 10,
+        backgroundColor: redSafe ? '#360b08' : '#242E30',
+        borderWidth: redSafe ? 1 : 0,
+        borderColor: '#9e2b20',
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 4,
+        opacity: pressed ? 0.55 : 1,
+      })}
+    >
+      <Eye size={15} color={redSafe ? '#f05545' : text} />
+      {!short && (
+        <Text style={{ color: redSafe ? '#f05545' : text, fontSize: 12, fontWeight: '600' }}>
+          {redSafe ? '常规' : '红黑'}
+        </Text>
+      )}
+    </Pressable>
+  )
   const blackBtn = s?.status === 'active' && !pending && !late && (
     <Pressable
       accessibilityRole="button"
@@ -292,7 +352,7 @@ export function RuntimeScreen(props: RuntimeProps) {
         minHeight: 44,
         paddingHorizontal: 10,
         borderRadius: 10,
-        backgroundColor: '#242E30',
+        backgroundColor: redSafe ? '#1d0605' : '#242E30',
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
@@ -300,19 +360,20 @@ export function RuntimeScreen(props: RuntimeProps) {
         opacity: pressed ? 0.55 : 1,
       })}
     >
-      <Moon size={16} color={text} />
-      {!short && <Text style={{ color: text, fontSize: 12, fontWeight: '600' }}>黑屏</Text>}
+      <Moon size={16} color={redSafe ? '#d94d3f' : text} />
+      {!short && (
+        <Text style={{ color: redSafe ? '#d94d3f' : text, fontSize: 12, fontWeight: '600' }}>黑屏</Text>
+      )}
     </Pressable>
   )
   const header =
     running && film && short ? (
       <View style={[ui.row, { flexWrap: 'nowrap' }]}>
-        <Text style={[ui.label, { flex: 1 }]} numberOfLines={1}>
+        <Text style={[ui.label, { flex: 1, color: redSafe ? '#c9493b' : dim }]} numberOfLines={1}>
           {film.name}
         </Text>
-        <Text style={[ui.hint, { color: drill ? yellow : dim }]}>
-          {drill ? '空罐演练 · 无胶片 / 无药液' : '共 ' + plan.rolls.length + ' 卷'}
-        </Text>
+        {keepAwakePill}
+        {redSafeBtn}
         {blackBtn}
       </View>
     ) : running && film ? (
@@ -321,35 +382,45 @@ export function RuntimeScreen(props: RuntimeProps) {
           ui.row,
           {
             flexWrap: 'nowrap',
-            gap: 10,
+            gap: 8,
             paddingBottom: 10,
             borderBottomWidth: StyleSheet.hairlineWidth,
-            borderBottomColor: '#444641',
+            borderBottomColor: redSafe ? '#4f1712' : '#444641',
           },
         ]}
       >
-        <View style={{ width: 63, height: 45, alignItems: 'center', justifyContent: 'center' }}>
-          <View style={{ transform: [{ scale: 0.71 }] }}>
+        <View style={{ width: 58, height: 42, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ transform: [{ scale: 0.66 }] }}>
             <Memo id={film.articleId} format={film.format} />
           </View>
         </View>
-        <View style={{ flex: 1, gap: 3 }}>
-          <View style={[ui.row, { flexWrap: 'nowrap', gap: 4 }]}>
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text
+            style={{
+              fontSize: 16,
+              fontWeight: '700',
+              color: redSafe ? '#e65647' : text,
+            }}
+            numberOfLines={1}
+          >
+            {film.name}
+          </Text>
+          <View style={[ui.row, { flexWrap: 'nowrap', gap: 6 }]}>
+            {keepAwakePill}
             <Text
-              style={{ fontSize: 17, fontWeight: '700', color: text, flexShrink: 1 }}
+              style={{
+                fontSize: 12,
+                fontWeight: '500',
+                color: redSafe ? '#a83c31' : drill ? yellow : dim,
+                flexShrink: 1,
+              }}
               numberOfLines={1}
             >
-              {film.name}
+              {drill ? '空罐演练' : plan.title}
             </Text>
-            {plan.rolls.length > 1 && <Text style={ui.hint}>共 {plan.rolls.length} 卷</Text>}
           </View>
-          <Text
-            style={{ fontSize: 13, fontWeight: '500', color: drill ? yellow : dim }}
-            numberOfLines={drill ? undefined : 1}
-          >
-            {drill ? '空罐演练 · 无胶片 / 无药液' : plan.title}
-          </Text>
         </View>
+        {redSafeBtn}
         {blackBtn}
       </View>
     ) : (
@@ -359,6 +430,7 @@ export function RuntimeScreen(props: RuntimeProps) {
         ) : (
           <Button plain label="返回" onPress={props.onBack} icon={<ArrowLeft size={20} color={text} />} />
         )}
+        {keepAwakePill}
         <Text style={[ui.label, { flex: 1, textAlign: 'right', color: drill ? yellow : dim }]}>
           {drill ? '空罐演练 · 无胶片 / 无药液' : plan.title}
         </Text>
@@ -366,7 +438,7 @@ export function RuntimeScreen(props: RuntimeProps) {
     )
   function frame(body: React.ReactNode, dock?: React.ReactNode) {
     return (
-      <SafeAreaView style={ui.page}>
+      <SafeAreaView style={[ui.page, redSafe && { backgroundColor: '#000000' }]}>
         <StatusBar barStyle="light-content" />
         <KeyboardAvoidingView
           behavior="padding"
@@ -398,6 +470,28 @@ export function RuntimeScreen(props: RuntimeProps) {
       </SafeAreaView>
     )
   }
+  if (darkLoading)
+    return (
+      <Pressable
+        testID="runtime-dark-load-screen"
+        accessibilityRole="button"
+        accessibilityLabel="长按退出全黑装片保护"
+        style={{
+          flex: 1,
+          backgroundColor: '#000000',
+          justifyContent: 'flex-end',
+          alignItems: 'center',
+          paddingBottom: 38,
+        }}
+        onLongPress={() => setDarkLoading(false)}
+        onPress={() => setDarkLoading(false)}
+      >
+        <StatusBar hidden />
+        <Text style={{ fontSize: 12, color: '#3b100c', letterSpacing: 1 }}>
+          全黑装片保护中 · 装罐盖紧后点按恢复
+        </Text>
+      </Pressable>
+    )
   if (!s)
     return frame(
       <>
@@ -405,6 +499,17 @@ export function RuntimeScreen(props: RuntimeProps) {
         <Text style={ui.body}>
           {drill ? '保持空罐，只模拟进液和排液动作。' : plan.rolls.map((r) => r.name).join('、')}
         </Text>
+        {props.narration && (
+          <View
+            testID="runtime-narration-preview"
+            style={[ui.panel, { borderWidth: 1, borderColor: '#3a4a4d' }]}
+          >
+            <Text style={[ui.label, { color: yellow }]}>
+              {props.narration.source === 'ai' ? 'AI 定制陪冲旁白 · 已离线加载' : '暗房陪冲旁白 · 已离线加载'}
+            </Text>
+            <Text style={ui.body}>「{props.narration.opening}」</Text>
+          </View>
+        )}
         {plan.resolved_steps.map((st, i) => (
           <View key={st.step_id} style={{ gap: 6 }}>
             <Text style={[ui.body, { fontWeight: '700' }]}>
@@ -426,13 +531,24 @@ export function RuntimeScreen(props: RuntimeProps) {
         ))}
         <Modes mode={mode} change={setMode} />
         <VoiceCheck onCheck={runner.setCaps} />
-        <Text style={ui.hint}>先进入工作台，再按实际动作启动计时。只有你确认后才会切换步骤。</Text>
+        <Text style={ui.hint}>
+          陪冲期间屏幕自动保持常亮。装片入罐前可先点下方「全黑装片保护」避免漏光；只有你确认动作后才会切换步骤。
+        </Text>
       </>,
-      <Button
-        primary
-        label={drill ? '进入空罐演练' : '进入冲洗工作台'}
-        onPress={() => runner.start(mode)}
-      />,
+      <View style={{ gap: 8 }}>
+        {!drill && (
+          <Button
+            label="全黑装片保护（装罐防漏光）"
+            icon={<Moon size={17} color={text} />}
+            onPress={() => setDarkLoading(true)}
+          />
+        )}
+        <Button
+          primary
+          label={drill ? '进入空罐演练' : '进入冲洗工作台'}
+          onPress={() => runner.start(mode)}
+        />
+      </View>,
     )
   if (s.status !== 'active')
     return frame(
@@ -589,13 +705,17 @@ export function RuntimeScreen(props: RuntimeProps) {
     .find((e) => e.step_id === step.step_id && (isAction(e.kind) || e.kind === 'correction'))
   const dock = (
     <>
-      <Text numberOfLines={3} style={[ui.hint, { color: yellow }]} accessibilityLiveRegion="polite">
+      <Text
+        numberOfLines={3}
+        style={[ui.hint, { color: redSafe ? '#d94d3f' : yellow }]}
+        accessibilityLiveRegion="polite"
+      >
         {receipt || '按实际动作确认，计时到零不会自动推进。'}
       </Text>
       {!late && (
         <Button
           primary
-          accent={actionColor[action]}
+          accent={redSafe ? '#b53125' : actionColor[action]}
           icon={actionIcon(action)}
           label={labels[action]}
           onPress={() => runner.confirm(s, 'touch')}
@@ -634,13 +754,19 @@ export function RuntimeScreen(props: RuntimeProps) {
   return frame(
     <>
       <View style={[ui.row, { alignItems: 'baseline' }]}>
-        <Text style={[ui.title, { flex: 1, fontSize: short ? 19 : width < 355 ? 20 : 25 }]}>
+        <Text
+          style={[
+            ui.title,
+            { flex: 1, fontSize: short ? 19 : width < 355 ? 20 : 25 },
+            redSafe && { color: '#e65647' },
+          ]}
+        >
           {physical[s.phase]} · {step.bath}
         </Text>
-        <Text style={[ui.hint, { maxWidth: '34%' }]} numberOfLines={1}>
+        <Text style={[ui.hint, { maxWidth: '34%' }, redSafe && { color: '#a83c31' }]} numberOfLines={1}>
           {step.name}
         </Text>
-        <Text style={[ui.label, { color: '#dbd9c9' }]}>
+        <Text style={[ui.label, { color: redSafe ? '#b83e32' : '#dbd9c9' }]}>
           {String(s.index + 1).padStart(2, '0')} / {String(plan.resolved_steps.length).padStart(2, '0')}
         </Text>
       </View>
@@ -696,13 +822,13 @@ export function RuntimeScreen(props: RuntimeProps) {
               <View
                 testID="runtime-step-brief"
                 style={{
-                  backgroundColor: '#1B2325',
+                  backgroundColor: redSafe ? '#120403' : '#1B2325',
                   borderRadius: 11,
                   paddingHorizontal: 12,
                   paddingVertical: 9,
                   gap: 4,
                   borderWidth: StyleSheet.hairlineWidth,
-                  borderColor: '#364346',
+                  borderColor: redSafe ? '#4f1712' : '#364346',
                 }}
               >
                 <View style={[ui.row, { justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }]}>

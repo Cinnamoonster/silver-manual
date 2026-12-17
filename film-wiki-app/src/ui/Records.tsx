@@ -6,6 +6,7 @@ import { type Journal, type Outcome } from '../storage'
 import { summarize, type RunSession } from '../runtime'
 import { C, Body, H, Page, Fold, Btn, IconBtn, Field, Choice, Photo, style as s } from './kit'
 import { Carton } from './Carton'
+import { DarkroomNoteSheet } from './DarkroomNoteSheet'
 import { objectOf } from './LibraryEntries'
 import { Memo, ObjectArt } from './Objects'
 import { extractCatalogDefaults, popularRollFilms, searchRollFilms, shortFilmTitle } from './rollCatalog'
@@ -840,17 +841,23 @@ export function Archives({
 }
 export function Record({
   journal,
+  catalog,
   r,
   back,
   done,
 }: {
   journal: Journal
+  catalog?: Catalog
   r: RunSession
   back: () => void
   done: () => void
 }) {
   const [out, O] = useState<Outcome>(
     () => journal.read('outcome', r.id) ?? { id: r.id, notes: '', rating: '', observation: '', scans: [] },
+  )
+  const manuscript = useMemo(
+    () => (r.plan.rolls[0] ? journal.read('manuscript', r.plan.rolls[0].id) : undefined),
+    [journal, r.plan.rolls],
   )
   const [error, E] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -875,31 +882,34 @@ export function Record({
   }
   return (
     <Page
-      title="冲后记录"
+      title="摄影师暗房手记"
       back={back}
       footer={
         <>
           {!!error && <Body css={{ color: C.accent }}>{error}</Body>}
-          <Btn label="保存档案" action={save} />
+          <Btn label="保存暗房手记与档案" action={save} />
         </>
       }
     >
-      <Text style={s.title}>{r.plan.title}</Text>
-      <Body muted>
-        {r.status === 'aborted'
-          ? '中止记录'
-          : r.plan.kind === 'drill'
-            ? '不含胶片与药液 · 空罐演练'
-            : '用户实验'}
-        　·　{new Date(r.plan.selected_at).toLocaleString()}
-      </Body>
-      {r.plan.rolls.map((x) => (
-        <RollInfo key={x.id} r={x} />
-      ))}
-      <H>实际过程</H>
-      {summarize(r).map((t, i) => (
-        <Body key={i}>{t}</Body>
-      ))}
+      <DarkroomNoteSheet session={r} outcome={out} manuscript={manuscript} catalog={catalog} />
+      <H>补充手记与观片记录</H>
+      <Fold title="本卷完整信息与原始时间轴">
+        <Text style={s.head}>{r.plan.title}</Text>
+        <Body muted>
+          {r.status === 'aborted'
+            ? '中止记录'
+            : r.plan.kind === 'drill'
+              ? '不含胶片与药液 · 空罐演练'
+              : '暗房冲洗记录'}
+          　·　{new Date(r.plan.selected_at).toLocaleString()}
+        </Body>
+        {r.plan.rolls.map((x) => (
+          <RollInfo key={x.id} r={x} />
+        ))}
+        {summarize(r).map((t, i) => (
+          <Body key={i}>{t}</Body>
+        ))}
+      </Fold>
       <Fold title="选定的步骤与版本">
         <Body muted>{r.plan.hash}</Body>
         {r.plan.review && (

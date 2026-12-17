@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AppState, BackHandler, Vibration } from 'react-native'
 import type { RunPlan } from '../domain'
+import type { NarrationScript } from '../planner/narration'
 import {
   apply,
   checkedPlan,
@@ -23,6 +24,7 @@ export type RuntimeProps = {
   plan: RunPlan
   saved?: RunSession | null
   mode?: VoiceMode
+  narration?: NarrationScript | null
   onBack: () => void
   onSave: (s: RunSession) => void
   onFinish: (s: RunSession) => void
@@ -122,8 +124,12 @@ export function useRunner(props: RuntimeProps) {
     const next = active.current!
     const msg = '已记录 · ' + labels[kind] + (kind === stepOf(s).start ? '，计时开始' : '')
     setReceipt(msg)
-    if (next.status === 'active')
-      speak(msg + (kind === 'drain_end' ? '。下一步，' + stepOf(next).name : ''))
+    if (next.status === 'active') {
+      const nextStep = stepOf(next)
+      const intro =
+        kind === 'drain_end' ? callbacks.current.narration?.steps[nextStep.step_id]?.intro : undefined
+      speak(msg + (kind === 'drain_end' ? '。' + (intro || '下一步，' + nextStep.name) : ''))
+    }
   }
   function listen(s: RunSession) {
     if (withheld.current || device.clock().mono < priorityUntil.current) {
@@ -247,7 +253,10 @@ export function useRunner(props: RuntimeProps) {
   }, [])
   useEffect(() => {
     if (!state || state.status !== 'active') return
-    if (!withheld.current && state.events.length === 1) speak('等待开始注入。' + stepOf(state).check)
+    if (!withheld.current && state.events.length === 1) {
+      const opening = callbacks.current.narration?.opening
+      speak(opening || '等待开始注入。' + stepOf(state).check)
+    }
     return device.observe(state.id, (event, text) => {
       if (event === 'alarm') {
         const s = active.current!
@@ -279,7 +288,7 @@ export function useRunner(props: RuntimeProps) {
       setClock(now)
       if (withheld.current || !integrity.current || s.status !== 'active') return
       if (recovery(s, now).requiresEstimate) return hold('计时域变化，请核对')
-      const cue = dueCue(s, now)
+      const cue = dueCue(s, now, callbacks.current.narration)
       if (!cue || lastCue.current === cue.id) return
       lastCue.current = cue.id
       update({

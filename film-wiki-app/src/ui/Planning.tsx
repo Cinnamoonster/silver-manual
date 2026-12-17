@@ -13,13 +13,29 @@ import {
   draft,
   applicability,
   drill,
+  quickPlan,
   select,
   type RunPlan,
 } from '../domain'
 import { type Catalog } from '../catalog'
 import { plan, type PlannerSession } from '../planner'
+import {
+  buildOfflineNarration,
+  generateAiNarration,
+  type NarrationScript,
+  type NarrationTone,
+} from '../planner/narration'
+import {
+  classifyFilm,
+  compileManuscriptToRecipe,
+  defaultManuscript,
+  formatDurationCompact,
+  resolveManuscriptSteps,
+  type ManuscriptState,
+} from '../processLibrary'
 import { type Journal, type Task, type Review } from '../storage'
 import { Body, H, Page, Fold, Btn, Field, Choice, C, style as s } from './kit'
+import { ManuscriptWorkbench } from './ManuscriptWorkbench'
 import { Steps, RollInfo } from './Records'
 import { methods } from './Recipe'
 
@@ -135,6 +151,84 @@ export function withRecipe(input: Snapshot, r: Recipe): Snapshot {
 }
 export function Prepare(props: Props) {
   const { journal: j, roll, catalog } = props
+  const linkedArticle = useMemo(
+    () => (roll.articleId ? catalog.get(roll.articleId) : null),
+    [catalog, roll.articleId],
+  )
+  const filmProfile = useMemo(() => classifyFilm(roll, linkedArticle), [roll, linkedArticle])
+  const [manuscript, setManuscript] = useState<ManuscriptState>(
+    () => j.read('manuscript', roll.id) ?? defaultManuscript(filmProfile),
+  )
+  const [strictLab, setStrictLab] = useState<boolean>(() => Boolean(j.read('prefs')?.strictLab))
+  const [narrationTone, setNarrationTone] = useState<NarrationTone>(
+    () => j.read('prefs')?.narrationTone ?? 'technician',
+  )
+  const [aiNarration, setAiNarration] = useState<{ key: string; script: NarrationScript } | null>(null)
+  const [aiNarrationBusy, setAiNarrationBusy] = useState(false)
+  const [aiNarrationErr, setAiNarrationErr] = useState('')
+  const narrationCtrl = useRef<AbortController | null>(null)
+  const latestManuscript = useRef(manuscript)
+  latestManuscript.current = manuscript
+
+  const resolvedManuscript = useMemo(
+    () => resolveManuscriptSteps(manuscript, filmProfile),
+    [manuscript, filmProfile],
+  )
+  const narrationSig = useMemo(
+    () =>
+      hash({
+        tone: narrationTone,
+        templateId: manuscript.templateId,
+        pushStops: manuscript.pushStops,
+        steps: resolvedManuscript.steps.map((st) => [st.step_id, st.duration_s, st.temperature_c]),
+      }),
+    [manuscript.pushStops, manuscript.templateId, narrationTone, resolvedManuscript.steps],
+  )
+  const activeNarration = useMemo<NarrationScript>(() => {
+    if (aiNarration && aiNarration.key === narrationSig) return aiNarration.script
+    return buildOfflineNarration({
+      filmName: roll.name,
+      processTitle: resolvedManuscript.template.title,
+      isCommunity: resolvedManuscript.template.category === 'community',
+      pushStops: manuscript.pushStops,
+      steps: resolvedManuscript.steps,
+      tone: narrationTone,
+    })
+  }, [
+    aiNarration,
+    manuscript.pushStops,
+    narrationSig,
+    narrationTone,
+    resolvedManuscript.steps,
+    resolvedManuscript.template.category,
+    resolvedManuscript.template.title,
+    roll.name,
+  ])
+
+  const updateManuscript = (next: ManuscriptState) => {
+    latestManuscript.current = next
+    setManuscript(next)
+    try {
+      j.put('manuscript', next, roll.id)
+    } catch {}
+  }
+
+  const updateNarrationTone = (tone: NarrationTone) => {
+    setNarrationTone(tone)
+    const cur = j.read('prefs') ?? { mode: 'companion' as const, stars: [] as string[] }
+    try {
+      j.put('prefs', { ...cur, narrationTone: tone })
+    } catch {}
+  }
+
+  const toggleStrictLab = (nextStrict: boolean) => {
+    setStrictLab(nextStrict)
+    const cur = j.read('prefs') ?? { mode: 'companion' as const, stars: [] as string[] }
+    try {
+      j.put('prefs', { ...cur, strictLab: nextStrict })
+    } catch {}
+  }
+
   const [input, U] = useState(() => initial(j, roll, catalog))
   const [session, SS] = useState<PlannerSession | undefined>(() => {
     const t = j.read('task', roll.id)?.session
@@ -177,12 +271,16 @@ export function Prepare(props: Props) {
   useEffect(
     () => () => {
       ctrl.current?.abort()
+      narrationCtrl.current?.abort()
       if (dirtySetup.current) {
         if (saveTimer.current) clearTimeout(saveTimer.current)
         try {
           j.put('setup', latestInput.current, roll.id)
         } catch {}
       }
+      try {
+        j.put('manuscript', latestManuscript.current, roll.id)
+      } catch {}
     },
     [j, roll.id],
   )
@@ -350,6 +448,69 @@ export function Prepare(props: Props) {
     provider.report?.tool_roundtrip === 'passed' &&
     provider.report.application_validation === 'passed' &&
     provider.report.connection === 'passed'
+  const narrationAiAvailable = Boolean(provider?.profile && provider.report?.connection === 'passed')
+
+  async function requestAiNarration() {
+    const profile = provider?.profile
+    if (!profile || aiNarrationBusy) return
+    const c = (narrationCtrl.current = new AbortController())
+    setAiNarrationBusy(true)
+    setAiNarrationErr('')
+    try {
+      const script = await generateAiNarration({
+        profile,
+        filmName: roll.name,
+        processTitle: resolvedManuscript.template.title,
+        isCommunity: resolvedManuscript.template.category === 'community',
+        pushStops: manuscript.pushStops,
+        steps: resolvedManuscript.steps,
+        tone: narrationTone,
+        signal: c.signal,
+      })
+      if (narrationCtrl.current !== c) return
+      setAiNarration({ key: narrationSig, script })
+    } catch (err) {
+      if (!c.signal.aborted) {
+        setAiNarrationErr(
+          (err instanceof Error ? err.message : '旁白生成未完成') + '，已保留离线暗房旁白兜底。',
+        )
+      }
+    } finally {
+      if (narrationCtrl.current === c) narrationCtrl.current = null
+      setAiNarrationBusy(false)
+    }
+  }
+
+  function startFromManuscript() {
+    try {
+      const compiled = compileManuscriptToRecipe(latestManuscript.current, roll, filmProfile)
+      const currentSetup = save()
+      const runPlan = quickPlan(currentSetup, compiled)
+      j.atomic(() => {
+        j.put('manuscript', latestManuscript.current, roll.id)
+        j.put('recipe', compiled, compiled.id)
+        j.put('narration', activeNarration, runPlan.run_plan_id)
+      })
+      props.start(runPlan)
+    } catch (err) {
+      E(err instanceof Error ? err.message : '无法加载定时器，请检查本卷手稿参数')
+    }
+  }
+
+  function saveManuscriptAsRecipe() {
+    try {
+      const compiled = compileManuscriptToRecipe(latestManuscript.current, roll, filmProfile)
+      const nextSetup = withRecipe(save(), compiled)
+      j.atomic(() => {
+        j.put('recipe', compiled, compiled.id)
+        j.put('setup', nextSetup, roll.id)
+      })
+      U(nextSetup)
+      setPresetNotice('已将当前手稿保存为可审阅实验配方「' + compiled.title + '」')
+    } catch {
+      E('保存实验配方失败，请检查本机存储')
+    }
+  }
   const task = (
     <>
       {session && (
@@ -408,7 +569,42 @@ export function Prepare(props: Props) {
       ? undefined
       : '待填'
   const equipTone = primaryRecipe ? (equipIssues.length ? 'warn' : 'ok') : 'muted'
-  const footer = primaryRecipe ? (
+  const footer = !strictLab ? (
+    <View style={{ gap: 8 }}>
+      <View style={s.spread}>
+        <Text style={{ fontSize: 13, fontWeight: '600', color: C.green, flex: 1 }} numberOfLines={1}>
+          ✓ {resolvedManuscript.template.shortTitle} · {resolvedManuscript.steps.length} 浴 · 全程{' '}
+          {formatDurationCompact(resolvedManuscript.totalSeconds)}
+        </Text>
+        <Pressable
+          testID="toggle-strict-lab"
+          accessibilityRole="button"
+          onPress={() => toggleStrictLab(true)}
+          hitSlop={6}
+        >
+          <Text style={{ fontSize: 12, fontWeight: '600', color: C.hint }}>切严格审阅</Text>
+        </Pressable>
+      </View>
+      <Pressable
+        testID="prepare-quickstart-btn"
+        accessibilityRole="button"
+        onPress={startFromManuscript}
+        style={({ pressed }) => ({
+          backgroundColor: C.ink,
+          minHeight: 50,
+          borderRadius: 12,
+          alignItems: 'center',
+          justifyContent: 'center',
+          paddingHorizontal: 16,
+          opacity: pressed ? 0.72 : 1,
+        })}
+      >
+        <Text style={{ fontSize: 16, fontWeight: '800', color: '#fff' }}>
+          加载定时器 · 进入暗房陪冲
+        </Text>
+      </Pressable>
+    </View>
+  ) : primaryRecipe ? (
     <View style={{ gap: 8 }}>
       {blockingIssues.length > 0 ? (
         <Pressable
@@ -437,13 +633,23 @@ export function Prepare(props: Props) {
             action={() => manual(primaryRecipe)}
           />
         </View>
+        <Btn small muted label="回快启" action={() => toggleStrictLab(false)} />
       </View>
     </View>
-  ) : undefined
+  ) : (
+    <View style={{ gap: 8 }}>
+      <View style={s.row}>
+        <View style={{ flex: 1 }}>
+          <Btn label="将手稿转为严格实验配方" action={saveManuscriptAsRecipe} />
+        </View>
+        <Btn small muted label="回快启" action={() => toggleStrictLab(false)} />
+      </View>
+    </View>
+  )
   return (
     <Page
       scrollRef={scroll}
-      title="准备冲洗"
+      title="工艺手稿"
       footer={footer}
       back={() => {
         save()
@@ -451,7 +657,7 @@ export function Prepare(props: Props) {
       }}
       right={
         <Btn
-          label="编辑"
+          label="改卷信息"
           muted
           small
           action={() => {
@@ -461,17 +667,31 @@ export function Prepare(props: Props) {
         />
       }
     >
-      <RollInfo r={roll} />
-      {roll.articleId && (
-        <Pressable
-          onPress={() => {
-            save()
-            props.open(roll.articleId)
-          }}
-        >
-          <Text style={{ fontSize: 15, color: C.accent }}>查看关联资料与出处 ↗</Text>
-        </Pressable>
-      )}
+      <ManuscriptWorkbench
+        roll={roll}
+        catalog={catalog}
+        manuscript={manuscript}
+        onChange={updateManuscript}
+        onOpenArticle={(id) => {
+          save()
+          props.open(id)
+        }}
+        narrationTone={narrationTone}
+        onChangeTone={updateNarrationTone}
+        narration={activeNarration}
+        aiAvailable={narrationAiAvailable}
+        aiBusy={aiNarrationBusy}
+        aiError={aiNarrationErr}
+        onGenerateAiNarration={() => {
+          void requestAiNarration()
+        }}
+        onCancelAiNarration={() => narrationCtrl.current?.abort()}
+        onOpenSettings={() => {
+          save()
+          props.settings()
+        }}
+      />
+      {!!error && <Body css={{ color: C.accent }}>{error}</Body>}
       {other.length > 0 && (
         <Fold title={'同罐胶卷 · ' + input.rolls.length}>
           {other.map((r) => {
@@ -492,103 +712,14 @@ export function Prepare(props: Props) {
           <Body muted>按相同版本、幅面、批次和拍摄条件核对，用液量按整罐填写。</Body>
         </Fold>
       )}
-      <View onLayout={(ev) => (sectionY.current.goal = ev.nativeEvent.layout.y)} style={s.stack}>
-        <H>1 · 本次目标与实验配方</H>
-        <Choice
-          value={g.process}
-          options={['标准冲洗', '推或拉', '负片正冲', '交叉冲洗', '黑白反转', '自定义实验']}
-          change={(process) => changeGoal({ process })}
-        />
-        <Fold
-          title={'目标细节 · ' + g.process}
-          open={openGoalDetail}
-          onToggle={setOpenGoalDetail}
-          badge={goalIssues.length ? '待核对' : undefined}
-          badgeTone={goalIssues.length ? 'warn' : 'muted'}
-        >
-          <Field label="工艺目标" value={g.process} change={(process) => changeGoal({ process })} />
-          <Choice
-            options={['未知', '实体正片', '负片']}
-            value={g.polarity}
-            change={(polarity) => changeGoal({ polarity })}
-          />
-          <Choice
-            options={['未知', '黑白', '彩色']}
-            value={g.color}
-            change={(color) => changeGoal({ color })}
-          />
-          <Field label="取舍偏好" value={g.priority} change={(priority) => changeGoal({ priority })} />
-        </Fold>
-      </View>
-      <View onLayout={(ev) => (sectionY.current.recipes = ev.nativeEvent.layout.y)} style={s.stack}>
-        <Body muted>资料库的工艺研究条目均不可直接执行。选入自己的完整实验版本后，即可补齐设备药液并开始计时。</Body>
-        {all.map((r) => {
-          const chosen = input.recipes.some((x) => x.id === r.id)
-          const issues = chosen ? applicability(input, r) : []
-          const blockers = issues.filter((x) => x.severity === 'error' || x.severity === 'needs_input')
-          return (
-            <View style={s.box} key={r.id}>
-              <View style={s.spread}>
-                <Text style={[s.head, { flex: 1 }]}>
-                  {r.title} · v{r.version}
-                </Text>
-                {chosen && (
-                  <Text style={[s.meta, { color: blockers.length ? C.accent : C.green }]}>
-                    {blockers.length ? '缺 ' + blockers.length + ' 项' : '已就绪'}
-                  </Text>
-                )}
-              </View>
-              <Body muted>
-                {r.material} · {r.goal} · {r.author}
-              </Body>
-              {chosen &&
-                issues.map((x, i) => (
-                  <Pressable key={i} onPress={() => jumpToIssue(x.field_path)}>
-                    <Body css={{ color: x.severity === 'warning' ? C.hint : C.accent, fontSize: 14 }}>
-                      {x.message}
-                    </Body>
-                  </Pressable>
-                ))}
-              <Btn
-                label={chosen ? '已选入本次，点此移除' : '选入本次'}
-                muted={chosen}
-                action={() =>
-                  update(
-                    chosen ? { recipes: input.recipes.filter((x) => x.id !== r.id) } : withRecipe(input, r),
-                  )
-                }
-              />
-              <View style={s.row}>
-                <Btn small muted label="另存修订" action={() => props.recipe(save(), r)} />
-                {chosen && <Btn small label="手动审阅" action={() => manual(r)} />}
-              </View>
-            </View>
-          )
-        })}
-        <View style={s.row}>
-          <View style={{ flex: 1 }}>
-            <Btn label="＋ 录入完整配方" action={() => props.recipe(save())} />
-          </View>
-          <Btn
-            muted
-            small
-            label="预设库"
-            action={() => {
-              save()
-              props.presets()
-            }}
-          />
-        </View>
-      </View>
       <View onLayout={(ev) => (sectionY.current.equip = ev.nativeEvent.layout.y)} style={s.stack}>
-        <H>2 · 设备与工作液</H>
         {!!presetNotice && <Body css={{ color: C.green }}>{presetNotice}</Body>}
         <Fold
-          title={'设备与药液 · ' + (e.name || '待记录')}
+          title={'设备与药液批号记录 · ' + (e.name || (strictLab ? '必填' : '可选'))}
           open={openEquip}
           onToggle={setOpenEquip}
-          badge={equipBadge}
-          badgeTone={equipTone}
+          badge={strictLab ? equipBadge : e.name.trim() ? '已记录' : '可选'}
+          badgeTone={strictLab ? equipTone : e.name.trim() ? 'ok' : 'muted'}
         >
           {equipmentPresets.length > 0 && (
             <View style={{ gap: 6 }}>
@@ -708,35 +839,112 @@ export function Prepare(props: Props) {
           />
         </Fold>
       </View>
-      <H>3 · 辅助查证与空罐演练</H>
-      {task}
-      {enabled ? (
-        <>
-          <Body muted>
-            将向 {provider.profile!.base_url}{' '}
-            发送当前卷和拍摄条件、上面选定的设备与药液、勾选的实验版本和所需摘录。照片与私人备注留在本地。仅查本地资料。
-          </Body>
-          {session && <Field label="补充或修订要求" value={answer} change={A} />}
-          <Btn label={session ? '授权并继续查证' : '授权本次查证'} action={ask} />
-        </>
-      ) : (
-        <View style={s.box}>
-          <Text style={[s.body, { fontWeight: '700' }]}>AI 查证（可选）</Text>
-          <Body muted>离线可直接使用上面的实验配方。如需模型辅助核对出处和稀释计算，可配置个人服务。</Body>
+      <Fold title="高级实验配方与严格实验室审阅" open={strictLab} onToggle={toggleStrictLab}>
+        <Body muted>
+          如需逐项核对设备容积、药液批次并执行严格审阅流程，可将上方手稿另存为个人配方或手动录入完整实验版本。
+        </Body>
+        <View style={s.row}>
+          <View style={{ flex: 1 }}>
+            <Btn small label="将当前手稿存为配方" action={saveManuscriptAsRecipe} />
+          </View>
+          <Btn small muted label="＋ 新建配方" action={() => props.recipe(save())} />
           <Btn
-            label="设置模型服务"
+            small
             muted
+            label="预设库"
             action={() => {
               save()
-              props.settings()
+              props.presets()
             }}
           />
         </View>
-      )}
-      {!!error && <Body>{error}</Body>}
-      {last && <Btn muted label="恢复上次审阅" action={() => props.review(last)} />}
-      <View style={s.box}>
-        <Text style={[s.body, { fontWeight: '700' }]}>先试一遍 · 空罐演练</Text>
+        <View onLayout={(ev) => (sectionY.current.goal = ev.nativeEvent.layout.y)} style={s.stack}>
+          <Fold
+            title={'实验目标细节 · ' + g.process}
+            open={openGoalDetail}
+            onToggle={setOpenGoalDetail}
+            badge={goalIssues.length ? '待核对' : undefined}
+            badgeTone={goalIssues.length ? 'warn' : 'muted'}
+          >
+            <Choice
+              value={g.process}
+              options={['标准冲洗', '推或拉', '负片正冲', '交叉冲洗', '黑白反转', '自定义实验']}
+              change={(process) => changeGoal({ process })}
+            />
+            <Field label="工艺目标" value={g.process} change={(process) => changeGoal({ process })} />
+            <Choice
+              options={['未知', '实体正片', '负片']}
+              value={g.polarity}
+              change={(polarity) => changeGoal({ polarity })}
+            />
+            <Choice
+              options={['未知', '黑白', '彩色']}
+              value={g.color}
+              change={(color) => changeGoal({ color })}
+            />
+            <Field label="取舍偏好" value={g.priority} change={(priority) => changeGoal({ priority })} />
+          </Fold>
+        </View>
+        <View onLayout={(ev) => (sectionY.current.recipes = ev.nativeEvent.layout.y)} style={s.stack}>
+          {all.map((r) => {
+            const chosen = input.recipes.some((x) => x.id === r.id)
+            const issues = chosen ? applicability(input, r) : []
+            const blockers = issues.filter((x) => x.severity === 'error' || x.severity === 'needs_input')
+            return (
+              <View style={s.box} key={r.id}>
+                <View style={s.spread}>
+                  <Text style={[s.head, { flex: 1 }]}>
+                    {r.title} · v{r.version}
+                  </Text>
+                  {chosen && (
+                    <Text style={[s.meta, { color: blockers.length ? C.accent : C.green }]}>
+                      {blockers.length ? '缺 ' + blockers.length + ' 项' : '已就绪'}
+                    </Text>
+                  )}
+                </View>
+                <Body muted>
+                  {r.material} · {r.goal} · {r.author}
+                </Body>
+                {chosen &&
+                  issues.map((x, i) => (
+                    <Pressable key={i} onPress={() => jumpToIssue(x.field_path)}>
+                      <Body css={{ color: x.severity === 'warning' ? C.hint : C.accent, fontSize: 14 }}>
+                        {x.message}
+                      </Body>
+                    </Pressable>
+                  ))}
+                <Btn
+                  label={chosen ? '已选入本次，点此移除' : '选入本次'}
+                  muted={chosen}
+                  action={() =>
+                    update(
+                      chosen ? { recipes: input.recipes.filter((x) => x.id !== r.id) } : withRecipe(input, r),
+                    )
+                  }
+                />
+                <View style={s.row}>
+                  <Btn small muted label="另存修订" action={() => props.recipe(save(), r)} />
+                  {chosen && <Btn small label="手动审阅" action={() => manual(r)} />}
+                </View>
+              </View>
+            )
+          })}
+        </View>
+        {task}
+        {enabled ? (
+          <>
+            <Body muted>
+              将向 {provider.profile!.base_url}{' '}
+              发送当前卷和拍摄条件、上面选定的设备与药液、勾选的实验版本和所需摘录。照片与私人备注留在本地。仅查本地资料。
+            </Body>
+            {session && <Field label="补充或修订要求" value={answer} change={A} />}
+            <Btn label={session ? '授权并继续查证' : '授权本次查证'} action={ask} />
+          </>
+        ) : null}
+        {last && <Btn muted label="恢复上次审阅" action={() => props.review(last)} />}
+      </Fold>
+      <Fold title="先试一遍 · 空罐演练与本卷详情">
+        <RollInfo r={roll} />
         <Body muted>不装片、不加液，仅演练语音提示与进排液确认顺序。</Body>
         {!dry ? (
           <Btn muted label="查看空罐演练" action={() => D(true)} />
@@ -748,7 +956,7 @@ export function Prepare(props: Props) {
             <Btn label="选定空罐演练" action={() => props.start(drill(save()))} />
           </>
         )}
-      </View>
+      </Fold>
     </Page>
   )
 }
