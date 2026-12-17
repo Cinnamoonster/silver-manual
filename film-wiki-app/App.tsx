@@ -24,6 +24,7 @@ import {
   type ActiveCatalogSpec,
 } from './src/catalog/ota'
 import { Journal, type Review } from './src/storage'
+import { incrementKitRollCount } from './src/kitLedger'
 import { type Snapshot, type PlanDraft, type Recipe, type Roll, type RunPlan } from './src/domain'
 import { Library, short } from './src/ui/Library'
 import type { TrailStop } from './src/ui/ReadingTrail'
@@ -481,7 +482,25 @@ function Mobile({
             narration={j.read('narration', route.plan.run_plan_id)}
             onBack={back}
             onSave={(r) => j.put('run', r, r.id)}
-            onFinish={(session) => set([{ page: 'archives' }, { page: 'record', session }])}
+            onFinish={(session) => {
+              if (session.status === 'completed' && session.plan.kind !== 'drill') {
+                const firstRoll = session.plan.rolls[0]
+                const ms = firstRoll ? j.read('manuscript', firstRoll.id) : undefined
+                if (ms?.boundKitId) {
+                  const kit = j.read('kit_ledger', ms.boundKitId)
+                  if (kit) {
+                    try {
+                      j.put(
+                        'kit_ledger',
+                        incrementKitRollCount(kit, session.plan.rolls.length, session.id),
+                        kit.id,
+                      )
+                    } catch {}
+                  }
+                }
+              }
+              set([{ page: 'archives' }, { page: 'record', session }])
+            }}
           />
         )
     }

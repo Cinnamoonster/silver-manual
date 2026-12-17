@@ -3,6 +3,7 @@ import { checkedPlan, type RunSession, type VoiceMode } from './runtime/engine'
 import type { ProviderProfile, ProviderCapabilityReport, PlannerSession } from './planner'
 import type { NarrationScript, NarrationTone } from './planner/narration'
 import type { ManuscriptState } from './processLibrary'
+import type { KitLedgerEntry } from './kitLedger'
 import { hash, JournalExportSchema } from './domain'
 import type { Roll, Recipe, Snapshot, PlanDraft, RunPlan, Equipment, Chemical } from './domain'
 
@@ -34,6 +35,7 @@ type Types = {
   outcome: Outcome
   equipment_preset: Equipment
   chemical_preset: Chemical
+  kit_ledger: KitLedgerEntry
   prefs: UserPrefs
   provider: { profile?: ProviderProfile; report?: ProviderCapabilityReport }
 }

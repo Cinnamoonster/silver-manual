@@ -1,6 +1,15 @@
 import React, { useMemo, useState } from 'react'
 import { View, Text, Pressable } from 'react-native'
 import { type Chemical, type Equipment, uid } from '../domain'
+import {
+  createKitLedgerEntry,
+  incrementKitRollCount,
+  KIT_PROCESS_LABELS,
+  kitStatusSummary,
+  resetKitLedger,
+  type KitLedgerEntry,
+  type KitProcessTag,
+} from '../kitLedger'
 import { type Journal } from '../storage'
 import { Body, Btn, C, Choice, Field, Fold, H, Page, style as s } from './kit'
 import { methods } from './Recipe'
@@ -61,12 +70,17 @@ export function Presets({ journal: j, back }: { journal: Journal; back: () => vo
   const [query, setQuery] = useState('')
   const [editingEq, setEditingEq] = useState<Equipment | null>(null)
   const [editingChem, setEditingChem] = useState<Chemical | null>(null)
+  const [newKitName, setNewKitName] = useState('')
+  const [newKitTag, setNewKitTag] = useState<KitProcessTag>('c41')
+  const [newKitCap, setNewKitCap] = useState('12')
+  const [addingKit, setAddingKit] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState<string>('')
   const [notice, setNotice] = useState('')
 
   const recipes = useMemo(() => j.all('recipe'), [j, tick])
   const equipmentList = useMemo(() => j.all('equipment_preset'), [j, tick])
   const chemicalList = useMemo(() => j.all('chemical_preset'), [j, tick])
+  const kits = useMemo(() => j.all('kit_ledger'), [j, tick])
 
   const filteredRecipes = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -110,7 +124,35 @@ export function Presets({ journal: j, back }: { journal: Journal; back: () => vo
     }
   }
 
-  function removePreset(kind: 'equipment_preset' | 'chemical_preset', id: string) {
+  function saveNewKit() {
+    try {
+      const cap = /^\d+$/.test(newKitCap.trim()) ? Number(newKitCap.trim()) : 12
+      const entry = createKitLedgerEntry({
+        name: newKitName,
+        processTag: newKitTag,
+        capacityRolls: cap,
+      })
+      j.put('kit_ledger', entry, entry.id)
+      setNewKitName('')
+      setAddingKit(false)
+      setNotice('已新增暗房套药瓶「' + entry.name + '」')
+      bump((n) => n + 1)
+    } catch {
+      setNotice('套药瓶保存失败')
+    }
+  }
+
+  function updateKit(next: KitLedgerEntry, msg: string) {
+    try {
+      j.put('kit_ledger', next, next.id)
+      setNotice(msg)
+      bump((n) => n + 1)
+    } catch {
+      setNotice('套药更新失败')
+    }
+  }
+
+  function removePreset(kind: 'equipment_preset' | 'chemical_preset' | 'kit_ledger', id: string) {
     try {
       j.remove(kind, id)
       setConfirmDelete('')
@@ -269,6 +311,80 @@ export function Presets({ journal: j, back }: { journal: Journal; back: () => vo
 
       {tab === 'chemicals' && (
         <>
+          <H>暗房套药寿命记账</H>
+          <Body muted>记录正在使用的 C-41 / E-6 / ECN-2 套药瓶或黑白复用液，在工艺手稿绑定后每次冲完自动 +1 卷。</Body>
+          {addingKit ? (
+            <View style={s.box}>
+              <Field
+                label="套药瓶名称"
+                hint="如 Bellini C-41 1L 套药"
+                value={newKitName}
+                change={setNewKitName}
+              />
+              <Choice
+                value={KIT_PROCESS_LABELS[newKitTag]}
+                options={(Object.keys(KIT_PROCESS_LABELS) as KitProcessTag[]).map((k) => KIT_PROCESS_LABELS[k])}
+                change={(label) => {
+                  const found = (Object.keys(KIT_PROCESS_LABELS) as KitProcessTag[]).find(
+                    (k) => KIT_PROCESS_LABELS[k] === label,
+                  )
+                  if (found) setNewKitTag(found)
+                }}
+              />
+              <Field
+                label="建议最多冲洗卷数"
+                keyboard="numeric"
+                value={newKitCap}
+                change={setNewKitCap}
+              />
+              <View style={s.row}>
+                <View style={{ flex: 1 }}>
+                  <Btn label="保存套药瓶" action={saveNewKit} />
+                </View>
+                <Btn muted label="取消" action={() => setAddingKit(false)} />
+              </View>
+            </View>
+          ) : (
+            <Btn testID="add-kit-btn" label="＋ 新建套药寿命瓶" action={() => setAddingKit(true)} />
+          )}
+          {kits.map((kit) => {
+            const info = kitStatusSummary(kit)
+            return (
+              <View key={kit.id} testID={'kit-card-' + kit.id} style={s.box}>
+                <View style={s.spread}>
+                  <Text style={s.head}>{kit.name}</Text>
+                  <Text style={s.meta}>{KIT_PROCESS_LABELS[kit.processTag]}</Text>
+                </View>
+                <Body
+                  css={{
+                    color:
+                      info.tone === 'danger' ? C.accent : info.tone === 'warn' ? '#8c5414' : C.green,
+                    fontSize: 13.5,
+                  }}
+                >
+                  {info.label}
+                </Body>
+                <Body muted>配制日期 {kit.preparedAt}</Body>
+                <View style={s.row}>
+                  <Btn
+                    small
+                    label="＋1 卷"
+                    action={() =>
+                      updateKit(incrementKitRollCount(kit, 1), `「${kit.name}」已记为 ${kit.rollsUsed + 1} 卷`)
+                    }
+                  />
+                  <Btn
+                    small
+                    muted
+                    label="新配归零"
+                    action={() => updateKit(resetKitLedger(kit), `「${kit.name}」已重置为新配 0 卷`)}
+                  />
+                  <Btn small muted label="移除" action={() => removePreset('kit_ledger', kit.id)} />
+                </View>
+              </View>
+            )
+          })}
+          <H>严格审阅用药液批次预设</H>
           <Body muted>记录常用显影液、停显与定影套药的批次、配比与配制日期，准备冲洗时一键套用。</Body>
           {editingChem ? (
             <View style={s.box}>

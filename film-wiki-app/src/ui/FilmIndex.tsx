@@ -3,6 +3,15 @@ import { AccessibilityInfo, Pressable, ScrollView, Text, View } from 'react-nati
 import { LayoutGrid, List } from 'lucide-react-native'
 import type { Catalog, Summary } from '../catalog'
 import { useVisualPack } from '../catalog/visualPack'
+import {
+  DEFAULT_FILM_FILTER,
+  filterFilms,
+  isFilmFilterActive,
+  type FilmCategoryFilter,
+  type FilmFilterState,
+  type FilmIsoFilter,
+  type FilmStatusFilter,
+} from '../filmFilter'
 import { C, style as s } from './kit'
 import { LetterRail } from './LetterRail'
 import { Entry } from './LibraryEntries'
@@ -10,17 +19,23 @@ import { BoxTopTile } from './FilmRack'
 
 // Only the small, curated film collection is indexed in memory. The much larger
 // raw directory and all search results always use Catalog's original order.
-function sections(catalog: Catalog) {
+function loadAllFilms(catalog: Catalog): Summary[] {
+  const all: Summary[] = []
+  for (let offset = 0; ; offset += 50) {
+    const rows = catalog.search('', 'film', 51, offset)
+    all.push(...rows.slice(0, 50))
+    if (rows.length <= 50) break
+  }
+  return all
+}
+
+function groupFilms(items: Summary[]) {
   const groups = new Map<string, Summary[]>()
-  for (let offset = 0; ; offset += 25) {
-    const rows = catalog.search('', 'film', 26, offset)
-    for (const item of rows.slice(0, 25)) {
-      const initial = Array.from(item.title.trim().normalize('NFKC'))[0]?.toUpperCase()
-      const letter = /^[A-Z]$/.test(initial) ? initial : '#'
-      if (!groups.has(letter)) groups.set(letter, [])
-      groups.get(letter)!.push(item)
-    }
-    if (rows.length <= 25) break
+  for (const item of items) {
+    const initial = Array.from(item.title.trim().normalize('NFKC'))[0]?.toUpperCase()
+    const letter = /^[A-Z]$/.test(initial) ? initial : '#'
+    if (!groups.has(letter)) groups.set(letter, [])
+    groups.get(letter)!.push(item)
   }
   return [...groups.keys()].sort().map((letter) => ({
     letter,
@@ -29,7 +44,14 @@ function sections(catalog: Catalog) {
 }
 
 export function FilmIndex({ catalog, open }: { catalog: Catalog; open: (id: string) => void }) {
-  const groups = useMemo(() => sections(catalog), [catalog])
+  const allFilms = useMemo(() => loadAllFilms(catalog), [catalog])
+  const [filter, setFilter] = useState<FilmFilterState>(DEFAULT_FILM_FILTER)
+  const filteredFilms = useMemo(() => filterFilms(allFilms, filter), [allFilms, filter])
+  const groups = useMemo(() => groupFilms(filteredFilms), [filteredFilms])
+  const hasStatusMetadata = useMemo(
+    () => allFilms.some((f) => f.productionStatus && f.productionStatus.state !== 'unknown'),
+    [allFilms],
+  )
   const letters = groups.map((g) => g.letter)
   const list = useRef<ScrollView>(null)
   const offsets = useRef<Record<string, number>>({})
@@ -40,6 +62,10 @@ export function FilmIndex({ catalog, open }: { catalog: Catalog; open: (id: stri
   const [scrollY, setScrollY] = useState(0)
   const [reduced, setReduced] = useState(false)
   const vpack = useVisualPack()
+
+  const activeFilter = isFilmFilterActive(filter)
+  const total = filteredFilms.length
+  const totalAll = allFilms.length
 
   useEffect(() => {
     let live = true
@@ -54,7 +80,6 @@ export function FilmIndex({ catalog, open }: { catalog: Catalog; open: (id: stri
   }, [])
 
   const rack = mode === 'rack'
-  const total = useMemo(() => groups.reduce((sum, g) => sum + g.rows.length, 0), [groups])
 
   // In list mode keep memoized rows static when scrubbing; in rack mode compute smooth 3D scroll depth.
   const listContents = useMemo(
@@ -164,7 +189,7 @@ export function FilmIndex({ catalog, open }: { catalog: Catalog; open: (id: stri
       >
         <View style={{ gap: 2 }}>
           <Text style={[s.meta, { color: rack ? '#e6ece8' : C.ink }]}>
-            {rack ? '暗房胶卷架' : '胶片专题'}　{total}
+            {rack ? '暗房胶卷架' : '胶片专题'}　{activeFilter ? `${total} / ${totalAll}` : total}
           </Text>
           <Text style={[s.meta, { color: rack ? '#8fa09a' : C.hint, fontSize: 11 }]}>
             {rack ? '顶面参数签 · 滑动景深检视' : '按名称排列 / 滑动字母快查'}
@@ -261,6 +286,160 @@ export function FilmIndex({ catalog, open }: { catalog: Catalog; open: (id: stri
           </View>
         </View>
       </View>
+      <View
+        testID="film-filter-bar"
+        style={{
+          backgroundColor: rack ? '#161c1a' : '#f0efe9',
+          borderBottomWidth: 1,
+          borderBottomColor: rack ? '#293330' : '#dfddd5',
+          paddingVertical: 7,
+        }}
+      >
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: 16, gap: 6, alignItems: 'center' }}
+        >
+          {hasStatusMetadata &&
+            (
+              [
+                ['active', '在产'],
+                ['discontinued', '已停产'],
+              ] as [FilmStatusFilter, string][]
+            ).map(([key, label]) => {
+              const on = filter.status === key
+              return (
+                <Pressable
+                  key={'st-' + key}
+                  testID={'film-filter-status-' + key}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  onPress={() =>
+                    setFilter((f) => ({ ...f, status: f.status === key ? 'all' : key }))
+                  }
+                  style={{
+                    paddingHorizontal: 10,
+                    minHeight: 30,
+                    borderRadius: 7,
+                    justifyContent: 'center',
+                    backgroundColor: on
+                      ? key === 'discontinued'
+                        ? '#a85d1a'
+                        : '#215c43'
+                      : rack
+                        ? '#232c29'
+                        : '#e3e0d7',
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      fontWeight: '700',
+                      color: on ? '#fff' : rack ? '#c9d6d1' : C.ink,
+                    }}
+                  >
+                    {label}
+                  </Text>
+                </Pressable>
+              )
+            })}
+          {(
+            [
+              ['c41', '彩负'],
+              ['bw', '黑白'],
+              ['e6', '反转'],
+              ['cine', '电影'],
+            ] as [FilmCategoryFilter, string][]
+          ).map(([key, label]) => {
+            const on = filter.category === key
+            return (
+              <Pressable
+                key={'cat-' + key}
+                testID={'film-filter-cat-' + key}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                onPress={() =>
+                  setFilter((f) => ({ ...f, category: f.category === key ? 'all' : key }))
+                }
+                style={{
+                  paddingHorizontal: 10,
+                  minHeight: 30,
+                  borderRadius: 7,
+                  justifyContent: 'center',
+                  backgroundColor: on
+                    ? rack
+                      ? '#e8ece6'
+                      : C.ink
+                    : rack
+                      ? '#232c29'
+                      : '#e3e0d7',
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: '700',
+                    color: on ? (rack ? '#141917' : '#fff') : rack ? '#c9d6d1' : C.ink,
+                  }}
+                >
+                  {label}
+                </Text>
+              </Pressable>
+            )
+          })}
+          {(
+            [
+              ['low', 'ISO ≤100'],
+              ['mid', '200–400'],
+              ['high', '≥500'],
+            ] as [FilmIsoFilter, string][]
+          ).map(([key, label]) => {
+            const on = filter.iso === key
+            return (
+              <Pressable
+                key={'iso-' + key}
+                testID={'film-filter-iso-' + key}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                onPress={() => setFilter((f) => ({ ...f, iso: f.iso === key ? 'all' : key }))}
+                style={{
+                  paddingHorizontal: 9,
+                  minHeight: 30,
+                  borderRadius: 7,
+                  justifyContent: 'center',
+                  backgroundColor: on
+                    ? rack
+                      ? '#e8ece6'
+                      : C.ink
+                    : rack
+                      ? '#232c29'
+                      : '#e3e0d7',
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 11.5,
+                    fontWeight: '700',
+                    color: on ? (rack ? '#141917' : '#fff') : rack ? '#9eb0aa' : C.hint,
+                  }}
+                >
+                  {label}
+                </Text>
+              </Pressable>
+            )
+          })}
+          {activeFilter && (
+            <Pressable
+              testID="film-filter-reset"
+              accessibilityRole="button"
+              onPress={() => setFilter(DEFAULT_FILM_FILTER)}
+              style={{ paddingHorizontal: 8, minHeight: 30, justifyContent: 'center' }}
+            >
+              <Text style={{ fontSize: 12, fontWeight: '700', color: '#ff7045' }}>重置</Text>
+            </Pressable>
+          )}
+        </ScrollView>
+      </View>
       <ScrollView
         testID="library-list"
         ref={list}
@@ -282,9 +461,31 @@ export function FilmIndex({ catalog, open }: { catalog: Catalog; open: (id: stri
           paddingBottom: 24,
         }}
       >
-        {rack ? rackContents : listContents}
+        {total === 0 ? (
+          <View style={{ paddingVertical: 40, alignItems: 'center', gap: 10 }}>
+            <Text style={{ fontSize: 15, fontWeight: '700', color: rack ? '#e0eae2' : C.ink }}>
+              当前筛选条件下暂无胶片
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setFilter(DEFAULT_FILM_FILTER)}
+              style={{
+                paddingHorizontal: 14,
+                paddingVertical: 8,
+                borderRadius: 8,
+                backgroundColor: C.accent,
+              }}
+            >
+              <Text style={{ fontSize: 13, fontWeight: '700', color: '#fff' }}>清空筛选条件</Text>
+            </Pressable>
+          </View>
+        ) : rack ? (
+          rackContents
+        ) : (
+          listContents
+        )}
       </ScrollView>
-      <LetterRail letters={letters} current={current} onChoose={jump} dark={rack} />
+      {letters.length > 0 && <LetterRail letters={letters} current={current} onChoose={jump} dark={rack} />}
     </View>
   )
 }

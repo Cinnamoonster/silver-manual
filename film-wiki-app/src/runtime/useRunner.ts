@@ -17,6 +17,7 @@ import {
   type VoiceMode,
 } from './engine'
 import { device } from './platform'
+import { playDarkroomCue } from './beep'
 import { answer, dueCue, understand } from './voice'
 import { suspendPreview, type Capabilities } from './device'
 
@@ -299,7 +300,14 @@ export function useRunner(props: RuntimeProps) {
         key: cue.id,
       })
       setReceipt(cue.text)
-      if (cue.critical && device.native) Vibration.vibrate(300)
+      if (cue.critical) {
+        const tone = cue.id.endsWith(':target')
+          ? 'target'
+          : cue.id.endsWith(':prepare')
+            ? 'prepare'
+            : 'agitation'
+        playDarkroomCue(tone, s.mute)
+      }
       speak(cue.text, cue.critical)
     }, 200)
     return () => clearInterval(timer)

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react-native'
 import type { Catalog, Summary } from '../catalog'
 import type { Roll } from '../domain'
+import { kitStatusSummary, type KitLedgerEntry } from '../kitLedger'
 import {
   AGITATION_PATTERNS,
   BW_DEVELOPERS,
@@ -68,6 +69,8 @@ type Props = {
   onGenerateAiNarration: () => void
   onCancelAiNarration: () => void
   onOpenSettings: () => void
+  kits?: KitLedgerEntry[]
+  onOpenPresets?: () => void
 }
 
 const PUSH_OPTIONS = [-2, -1, 0, 1, 2, 3] as const
@@ -111,6 +114,8 @@ export function ManuscriptWorkbench({
   onGenerateAiNarration,
   onCancelAiNarration,
   onOpenSettings,
+  kits = [],
+  onOpenPresets,
 }: Props) {
   const article = useMemo(
     () => (roll.articleId ? catalog.get(roll.articleId) : null),
@@ -119,8 +124,8 @@ export function ManuscriptWorkbench({
   const profile = useMemo(() => classifyFilm(roll, article), [roll, article])
   const ranked = useMemo(() => rankProcessesForFilm(profile), [profile])
   const resolved = useMemo(
-    () => resolveManuscriptSteps(manuscript, profile),
-    [manuscript, profile],
+    () => resolveManuscriptSteps(manuscript, profile, article?.devTimes),
+    [article?.devTimes, manuscript, profile],
   )
   const warnings = useMemo(
     () => warningsForSelection(profile, resolved.template, manuscript),
@@ -396,7 +401,7 @@ export function ManuscriptWorkbench({
           {listForTab.map(({ template, level }) => {
             const selected = template.id === resolved.template.id
             const badge = levelBadge[level]
-            const cardBase = resolveBaseDevInfo(template, profile, manuscript.developerId)
+            const cardBase = resolveBaseDevInfo(template, profile, manuscript.developerId, article?.devTimes)
             return (
               <Pressable
                 key={template.id}
@@ -532,6 +537,48 @@ export function ManuscriptWorkbench({
         {/* Mode toggle: Standard Push/Pull vs Expired Film Correction */}
         {resolved.template.pushRule.kind !== 'none' && (
           <View style={{ gap: 10 }}>
+            {article?.productionStatus?.state === 'discontinued' && !manuscript.expiredMode && (
+              <View
+                testID="discontinued-expired-prompt"
+                style={{
+                  backgroundColor: PALETTE.amberBg,
+                  borderColor: PALETTE.amberBorder,
+                  borderWidth: 1,
+                  borderRadius: 9,
+                  padding: 10,
+                  gap: 6,
+                }}
+              >
+                <Text style={{ fontSize: 12.5, fontWeight: '700', color: PALETTE.amber }}>
+                  该胶片已停产
+                  {article.productionStatus.discontinued_year
+                    ? `（${article.productionStatus.discontinued_year} 年）`
+                    : ''}
+                  {article.productionStatus.latest_known_expiry
+                    ? ` · 常见最晚保质期 ${article.productionStatus.latest_known_expiry}`
+                    : ''}
+                </Text>
+                <Text style={{ fontSize: 12, lineHeight: 17, color: PALETTE.inkSoft }}>
+                  如果你手上拍的是过期卷，建议一键开启「过期卷修正」按降感过曝与拉冲策略调整显影时间。
+                </Text>
+                <Pressable
+                  testID="discontinued-enable-expired"
+                  accessibilityRole="button"
+                  onPress={() => toggleExpiredMode(true)}
+                  style={{
+                    alignSelf: 'flex-start',
+                    backgroundColor: PALETTE.amber,
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                    borderRadius: 7,
+                  }}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#fff' }}>
+                    一键开启过期卷修正
+                  </Text>
+                </Pressable>
+              </View>
+            )}
             <View
               style={{
                 flexDirection: 'row',
@@ -997,52 +1044,118 @@ export function ManuscriptWorkbench({
           )}
 
           {resolved.template.supportsRollExhaustion && (
-            <View style={s.spread}>
-              <Text style={{ fontSize: 13, fontWeight: '600', color: PALETTE.ink }}>
-                本套彩药已冲卷数
-              </Text>
-              <View style={[s.row, { gap: 8 }]}>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => patch({ kitRollCount: Math.max(1, manuscript.kitRollCount - 1) })}
-                  style={{
-                    width: 32,
-                    height: 32,
-                    borderRadius: 7,
-                    backgroundColor: PALETTE.well,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <Minus size={14} color={PALETTE.ink} />
-                </Pressable>
-                <Text
-                  style={{
-                    fontFamily: FONT.mono,
-                    fontSize: 12.5,
-                    fontWeight: '700',
-                    color: manuscript.kitRollCount >= 5 ? PALETTE.amber : PALETTE.ink,
-                    minWidth: 54,
-                    textAlign: 'center',
-                  }}
-                >
-                  第 {manuscript.kitRollCount} 卷
+            <View style={{ gap: 8 }}>
+              <View style={s.spread}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: PALETTE.ink }}>
+                  本套彩药已冲卷数
                 </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => patch({ kitRollCount: Math.min(30, manuscript.kitRollCount + 1) })}
-                  style={{
-                    width: 32,
-                    height: 32,
-                    borderRadius: 7,
-                    backgroundColor: PALETTE.well,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <Plus size={14} color={PALETTE.ink} />
-                </Pressable>
+                <View style={[s.row, { gap: 8 }]}>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() =>
+                      patch({
+                        kitRollCount: Math.max(1, manuscript.kitRollCount - 1),
+                        boundKitId: undefined,
+                      })
+                    }
+                    style={{
+                      width: 32,
+                      height: 32,
+                      borderRadius: 7,
+                      backgroundColor: PALETTE.well,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Minus size={14} color={PALETTE.ink} />
+                  </Pressable>
+                  <Text
+                    style={{
+                      fontFamily: FONT.mono,
+                      fontSize: 12.5,
+                      fontWeight: '700',
+                      color: manuscript.kitRollCount >= 5 ? PALETTE.amber : PALETTE.ink,
+                      minWidth: 54,
+                      textAlign: 'center',
+                    }}
+                  >
+                    第 {manuscript.kitRollCount} 卷
+                  </Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() =>
+                      patch({
+                        kitRollCount: Math.min(30, manuscript.kitRollCount + 1),
+                        boundKitId: undefined,
+                      })
+                    }
+                    style={{
+                      width: 32,
+                      height: 32,
+                      borderRadius: 7,
+                      backgroundColor: PALETTE.well,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Plus size={14} color={PALETTE.ink} />
+                  </Pressable>
+                </View>
               </View>
+              {kits.length > 0 ? (
+                <View style={{ gap: 5 }}>
+                  <Text style={TYPE.caption}>绑定本机套药瓶（冲完自动 +1 卷）：</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                    {kits.map((kit) => {
+                      const active = manuscript.boundKitId === kit.id
+                      const summary = kitStatusSummary(kit)
+                      return (
+                        <Pressable
+                          key={kit.id}
+                          testID={'bind-kit-' + kit.id}
+                          accessibilityRole="button"
+                          onPress={() =>
+                            patch(
+                              active
+                                ? { boundKitId: undefined }
+                                : { boundKitId: kit.id, kitRollCount: kit.rollsUsed + 1 },
+                            )
+                          }
+                          style={{
+                            paddingHorizontal: 9,
+                            paddingVertical: 6,
+                            borderRadius: 8,
+                            backgroundColor: active ? PALETTE.ink : PALETTE.well,
+                            borderWidth: 1,
+                            borderColor: active
+                              ? PALETTE.ink
+                              : summary.tone === 'danger'
+                                ? PALETTE.accentBorder
+                                : PALETTE.border,
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 11.5,
+                              fontWeight: '700',
+                              color: active ? '#fff' : PALETTE.ink,
+                            }}
+                          >
+                            {active ? '✓ ' : ''}
+                            {kit.name} ({kit.rollsUsed}/{kit.capacityRolls})
+                          </Text>
+                        </Pressable>
+                      )
+                    })}
+                  </View>
+                </View>
+              ) : onOpenPresets ? (
+                <Pressable accessibilityRole="button" onPress={onOpenPresets}>
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: PALETTE.accent }}>
+                    ＋ 去预设库建一个套药瓶，以后冲完自动记卷数 ↗
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
           )}
         </View>

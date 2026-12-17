@@ -1,5 +1,5 @@
 import { uid, type Recipe, type Roll, type Step } from './domain'
-import type { Summary } from './catalog'
+import type { ReferenceDevTime, Summary } from './catalog'
 
 export type FilmClass =
   | 'bw-neg'
@@ -1427,6 +1427,7 @@ export type ManuscriptState = {
   expiredMode?: boolean
   expiredOverexposeStops?: number
   expiredStrategy?: ExpiredStrategy
+  boundKitId?: string
 }
 
 export function defaultManuscript(profile: FilmProfile): ManuscriptState {
@@ -1671,10 +1672,36 @@ export function warningsForSelection(
   return list
 }
 
+function matchCatalogDevTime(
+  catalogDevTimes: ReferenceDevTime[] | undefined,
+  developerName: string,
+  dilution: string,
+): ReferenceDevTime | undefined {
+  if (!catalogDevTimes?.length) return undefined
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9+]/g, '')
+  const devTokens = developerName
+    .toLowerCase()
+    .split(/[^a-z0-9-]+/)
+    .filter((t) => t.length >= 2 && t !== 'kodak' && t !== 'ilford')
+  const targetDil = norm(dilution)
+  return catalogDevTimes.find((dt) => {
+    if (dt.process !== 'bw' || !Number.isFinite(dt.seconds) || dt.seconds <= 0) return false
+    const dtDev = dt.developer.toLowerCase()
+    const devMatch = devTokens.some((tok) => dtDev.includes(tok))
+    if (!devMatch) return false
+    const dtDil = norm(dt.dilution)
+    if (targetDil === '原液' || targetDil === '') {
+      return dt.dilution.includes('原液') || dtDil === 'stock' || dtDil === '10'
+    }
+    return dtDil === targetDil
+  })
+}
+
 export function resolveBaseDevInfo(
   template: ProcessTemplate,
   profile: FilmProfile,
   developerId: string,
+  catalogDevTimes?: ReferenceDevTime[],
 ): { bathName: string; baseSeconds: number; referenceNote: string; exactMatch: boolean } {
   const primary = template.steps.find((s) => s.isPrimaryDev) ?? template.steps[0]!
   if (!template.supportsDeveloperPicker) {
@@ -1686,6 +1713,15 @@ export function resolveBaseDevInfo(
     }
   }
   const dev = BW_DEVELOPERS.find((d) => d.id === developerId) ?? BW_DEVELOPERS[0]!
+  const catalogHit = matchCatalogDevTime(catalogDevTimes, dev.name, dev.dilution)
+  if (catalogHit) {
+    return {
+      bathName: `${dev.name} (${dev.dilution})`,
+      baseSeconds: Math.round(catalogHit.seconds),
+      referenceNote: `${catalogHit.source_note} · ${catalogHit.temp_c}°C ${formatDurationCompact(catalogHit.seconds)}`,
+      exactMatch: true,
+    }
+  }
   const hit = profile.filmKey ? dev.byFilm[profile.filmKey] : undefined
   if (hit) {
     return {
@@ -1721,6 +1757,7 @@ export type ResolvedManuscriptStep = Step & {
 export function resolveManuscriptSteps(
   manuscript: ManuscriptState,
   profile: FilmProfile,
+  catalogDevTimes?: ReferenceDevTime[],
 ): {
   template: ProcessTemplate
   baseDevInfo: ReturnType<typeof resolveBaseDevInfo>
@@ -1728,7 +1765,7 @@ export function resolveManuscriptSteps(
   totalSeconds: number
 } {
   const template = PROCESS_TEMPLATES.find((t) => t.id === manuscript.templateId) ?? PROCESS_TEMPLATES[0]!
-  const baseDevInfo = resolveBaseDevInfo(template, profile, manuscript.developerId)
+  const baseDevInfo = resolveBaseDevInfo(template, profile, manuscript.developerId, catalogDevTimes)
   const agi = AGITATION_PATTERNS.find((a) => a.id === manuscript.agitation) ?? AGITATION_PATTERNS[0]!
 
   const out: ResolvedManuscriptStep[] = []
@@ -1836,8 +1873,9 @@ export function compileManuscriptToRecipe(
   manuscript: ManuscriptState,
   roll: Roll,
   profile: FilmProfile,
+  catalogDevTimes?: ReferenceDevTime[],
 ): Recipe {
-  const { template, baseDevInfo, steps } = resolveManuscriptSteps(manuscript, profile)
+  const { template, baseDevInfo, steps } = resolveManuscriptSteps(manuscript, profile, catalogDevTimes)
   const expiredPrefix = manuscript.expiredMode
     ? ` · 过期修正${
         manuscript.expiredOverexposeStops ? `(+${manuscript.expiredOverexposeStops}曝)` : ''

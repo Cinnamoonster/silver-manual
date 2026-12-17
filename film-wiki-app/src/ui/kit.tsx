@@ -89,15 +89,18 @@ export function Btn({
   muted = false,
   disabled = false,
   small = false,
+  testID,
 }: {
   label: string
   action: () => void
   muted?: boolean
   disabled?: boolean
   small?: boolean
+  testID?: string
 }) {
   return (
     <Pressable
+      testID={testID}
       disabled={disabled}
       accessibilityRole="button"
       accessibilityState={{ disabled }}

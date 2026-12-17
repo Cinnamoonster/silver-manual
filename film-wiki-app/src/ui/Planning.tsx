@@ -171,8 +171,8 @@ export function Prepare(props: Props) {
   latestManuscript.current = manuscript
 
   const resolvedManuscript = useMemo(
-    () => resolveManuscriptSteps(manuscript, filmProfile),
-    [manuscript, filmProfile],
+    () => resolveManuscriptSteps(manuscript, filmProfile, linkedArticle?.devTimes),
+    [filmProfile, linkedArticle?.devTimes, manuscript],
   )
   const narrationSig = useMemo(
     () =>
@@ -292,6 +292,7 @@ export function Prepare(props: Props) {
   const reviews = useMemo(() => j.all('review'), [j, reviewTick])
   const equipmentPresets = useMemo(() => j.all('equipment_preset'), [j, presetTick])
   const chemicalPresets = useMemo(() => j.all('chemical_preset'), [j, presetTick])
+  const kitLedger = useMemo(() => j.all('kit_ledger'), [j, presetTick])
   const inputHash = useMemo(() => hash(input), [input])
   const primaryRecipe = input.recipes[0]
   const primaryIssues = useMemo(
@@ -483,7 +484,12 @@ export function Prepare(props: Props) {
 
   function startFromManuscript() {
     try {
-      const compiled = compileManuscriptToRecipe(latestManuscript.current, roll, filmProfile)
+      const compiled = compileManuscriptToRecipe(
+        latestManuscript.current,
+        roll,
+        filmProfile,
+        linkedArticle?.devTimes,
+      )
       const currentSetup = save()
       const runPlan = quickPlan(currentSetup, compiled)
       j.atomic(() => {
@@ -499,7 +505,12 @@ export function Prepare(props: Props) {
 
   function saveManuscriptAsRecipe() {
     try {
-      const compiled = compileManuscriptToRecipe(latestManuscript.current, roll, filmProfile)
+      const compiled = compileManuscriptToRecipe(
+        latestManuscript.current,
+        roll,
+        filmProfile,
+        linkedArticle?.devTimes,
+      )
       const nextSetup = withRecipe(save(), compiled)
       j.atomic(() => {
         j.put('recipe', compiled, compiled.id)
@@ -689,6 +700,11 @@ export function Prepare(props: Props) {
         onOpenSettings={() => {
           save()
           props.settings()
+        }}
+        kits={kitLedger}
+        onOpenPresets={() => {
+          save()
+          props.presets()
         }}
       />
       {!!error && <Body css={{ color: C.accent }}>{error}</Body>}

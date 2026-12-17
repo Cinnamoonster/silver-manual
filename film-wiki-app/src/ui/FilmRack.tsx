@@ -255,7 +255,13 @@ export function BoxTopTile({
                   >
                     {pal.formatSpec}
                   </Text>
-                  <Text style={{ fontSize: 9.5, fontWeight: '800', color: pal.accent }}>{pal.typeTag}</Text>
+                  <Text style={{ fontSize: 9.5, fontWeight: '800', color: pal.accent }}>
+                    {item.productionStatus?.state === 'discontinued'
+                      ? `停产${item.productionStatus.discontinued_year ? ' ' + item.productionStatus.discontinued_year : ''}`
+                      : item.productionStatus?.state === 'revived'
+                        ? '复产 · ' + pal.typeTag
+                        : pal.typeTag}
+                  </Text>
                 </View>
               </View>
 

@@ -10,6 +10,7 @@ import {
   Package,
 } from 'lucide-react-native'
 import type { Article, Assertion, Catalog, Kind, ReadingLink, Section, Summary } from '../catalog'
+import { formatProductionStatusBadge } from '../filmFilter'
 import { C, Body, Fold, Page, Btn, Link, IconBtn, style as s } from './kit'
 import { FONT, PALETTE, TYPE } from './theme'
 import { BrandMark } from './BrandMark'
@@ -81,6 +82,18 @@ function extractFilmQuickSpecs(a: Article) {
 
 function FilmSpecsCard({ a }: { a: Article }) {
   const specs = useMemo(() => extractFilmQuickSpecs(a), [a])
+  const statusInfo = useMemo(
+    () => (a.productionStatus ? formatProductionStatusBadge(a.productionStatus) : null),
+    [a.productionStatus],
+  )
+  const statusPalette = statusInfo
+    ? {
+        green: { bg: PALETTE.greenBg, fg: PALETTE.green, border: PALETTE.greenBorder },
+        amber: { bg: PALETTE.amberBg, fg: PALETTE.amber, border: PALETTE.amberBorder },
+        blue: { bg: PALETTE.slateBg, fg: PALETTE.slate, border: PALETTE.slateBorder },
+        muted: { bg: PALETTE.well, fg: PALETTE.hint, border: PALETTE.border },
+      }[statusInfo.tone]
+    : null
   return (
     <View
       testID="film-quick-specs"
@@ -90,38 +103,67 @@ function FilmSpecsCard({ a }: { a: Article }) {
         borderWidth: 1,
         borderColor: PALETTE.border,
         padding: 12,
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        rowGap: 10,
-        columnGap: 10,
+        gap: 10,
       }}
     >
-      {specs.map((item) => (
+      <View
+        style={{
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          rowGap: 10,
+          columnGap: 10,
+        }}
+      >
+        {specs.map((item) => (
+          <View
+            key={item.label}
+            style={{
+              width: '48%',
+              backgroundColor: PALETTE.paperWarm,
+              borderRadius: 8,
+              paddingHorizontal: 10,
+              paddingVertical: 8,
+              gap: 3,
+            }}
+          >
+            <Text style={TYPE.kicker}>{item.label}</Text>
+            <Text
+              style={{
+                fontFamily: /^[A-Z0-9\s·/-]+$/i.test(item.value) ? FONT.mono : FONT.sans,
+                fontSize: 14,
+                fontWeight: '700',
+                color: PALETTE.ink,
+              }}
+              numberOfLines={1}
+            >
+              {item.value}
+            </Text>
+          </View>
+        ))}
+      </View>
+      {statusInfo && statusPalette && (
         <View
-          key={item.label}
+          testID="film-production-status"
           style={{
-            width: '48%',
-            backgroundColor: PALETTE.paperWarm,
+            backgroundColor: statusPalette.bg,
+            borderColor: statusPalette.border,
+            borderWidth: 1,
             borderRadius: 8,
             paddingHorizontal: 10,
             paddingVertical: 8,
             gap: 3,
           }}
         >
-          <Text style={TYPE.kicker}>{item.label}</Text>
-          <Text
-            style={{
-              fontFamily: /^[A-Z0-9\s·/-]+$/i.test(item.value) ? FONT.mono : FONT.sans,
-              fontSize: 14,
-              fontWeight: '700',
-              color: PALETTE.ink,
-            }}
-            numberOfLines={1}
-          >
-            {item.value}
+          <Text style={{ fontSize: 12.5, fontWeight: '700', color: statusPalette.fg }}>
+            {statusInfo.full}
           </Text>
+          {!!a.productionStatus?.note && (
+            <Text style={{ fontSize: 12, lineHeight: 17, color: PALETTE.inkSoft }}>
+              {a.productionStatus.note}
+            </Text>
+          )}
         </View>
-      ))}
+      )}
     </View>
   )
 }
@@ -930,6 +972,23 @@ function Chapters({
               </View>
             )}
           </Fold>
+        </View>
+      )}
+      {isFilmPage && (
+        <View
+          testID="film-errata-link"
+          style={{
+            alignItems: 'center',
+            paddingTop: 2,
+          }}
+        >
+          <Link
+            title="勘误或补充这款胶片信息"
+            url={
+              'https://github.com/Cinnamoonster/silver-manual/issues/new?template=report-status-or-errata.yml&title=' +
+              encodeURIComponent(`[勘误/补充] ${name} (${a.id})`)
+            }
+          />
         </View>
       )}
     </View>

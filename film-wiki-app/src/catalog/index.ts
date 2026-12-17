@@ -16,6 +16,20 @@ export type ReadingLink = {
   direction: 'forward' | 'reverse'
   evidence_ids: string[]
 }
+export type ProductionStatus = {
+  state: 'active' | 'discontinued' | 'revived' | 'unknown'
+  discontinued_year?: number | null
+  latest_known_expiry?: string | null
+  note?: string
+}
+export type ReferenceDevTime = {
+  process: 'bw' | 'c41' | 'e6' | 'ecn2'
+  developer: string
+  dilution: string
+  temp_c: number
+  seconds: number
+  source_note: string
+}
 export type Summary = {
   id: string
   kind: Kind
@@ -24,6 +38,7 @@ export type Summary = {
   subtitle: string
   summary: string
   tags: string[]
+  productionStatus?: ProductionStatus
 }
 export type Assertion = {
   id: string
@@ -91,10 +106,14 @@ export type Article = Summary &
     sources: Summary[]
     related: Summary[]
     links?: ReadingLink[]
+    devTimes?: ReferenceDevTime[]
     url: string | null
   }
 
-type SummaryRow = Omit<Summary, 'tags'> & { tags: string }
+type SummaryRow = Omit<Summary, 'tags' | 'productionStatus'> & {
+  tags: string
+  film_detail?: string | null
+}
 type Entry = SummaryRow & {
   detail: string
   links?: string | null
@@ -107,18 +126,35 @@ type Detail = Partial<Research> & {
   related_ids: string[]
   questions: string[]
   url: string | null
+  status?: ProductionStatus
+  dev_times?: ReferenceDevTime[]
 }
 
 // This is the only database capability the reader needs (Expo SQLiteDatabase).
 type Reader = { getAllSync<T>(sql: string, params: (string | number)[]): T[] }
-const columns = 'id, kind, title, subtitle, summary, tags'
+const columns = "id, kind, title, subtitle, summary, tags, CASE WHEN kind='film' THEN detail ELSE NULL END AS film_detail"
 const sectionKeys = Object.keys(sections) as Section[]
+function parseStatusFromDetail(raw?: string | null): ProductionStatus | undefined {
+  if (!raw) return undefined
+  try {
+    const parsed = JSON.parse(raw) as { status?: ProductionStatus }
+    if (
+      parsed?.status &&
+      ['active', 'discontinued', 'revived', 'unknown'].includes(parsed.status.state)
+    ) {
+      return parsed.status
+    }
+  } catch {}
+  return undefined
+}
 function summary(row: SummaryRow): Summary {
   const tags: string[] = JSON.parse(row.tags)
   const section =
     row.kind === 'source'
       ? sectionKeys.find((key) => tags[0] === sections[key])
       : undefined
+  const productionStatus =
+    row.kind === 'film' ? parseStatusFromDetail(row.film_detail) : undefined
   return {
     id: row.id,
     kind: row.kind,
@@ -127,6 +163,7 @@ function summary(row: SummaryRow): Summary {
     summary: row.summary,
     tags,
     ...(section ? { section } : {}),
+    ...(productionStatus ? { productionStatus } : {}),
   }
 }
 // CSV column order defines the existing numeric assertion IDs.
@@ -266,7 +303,7 @@ export class Catalog {
     for (const link of links)
       if (!detail.source_ids.includes(link.id)) related.add(link.id)
     return {
-      ...summary(row),
+      ...summary({ ...row, film_detail: row.kind === 'film' ? row.detail : null }),
       questions: detail.questions,
       url: detail.url,
       stages: detail.stages ?? [],
@@ -282,6 +319,7 @@ export class Catalog {
       sources: this.summaries(detail.source_ids),
       related: this.summaries([...related]),
       ...(links.length ? { links } : {}),
+      ...(Array.isArray(detail.dev_times) && detail.dev_times.length ? { devTimes: detail.dev_times } : {}),
     }
   }
   assertions(ids: string[]): Assertion[] {
