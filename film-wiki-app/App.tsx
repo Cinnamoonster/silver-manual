@@ -99,7 +99,7 @@ type Route =
   | { page: 'detail'; id: string; title: string }
   | { page: 'handbook'; id: string }
   | { page: 'exhibit'; exhibit: Exhibit; visit: number }
-  | { page: 'edit'; roll?: Roll; article?: Article }
+  | { page: 'edit'; roll?: Roll; article?: Article; openPicker?: boolean }
   | { page: 'prepare'; id: string }
   | { page: 'recipe'; input: Snapshot; base?: Recipe; from?: PlanDraft }
   | { page: 'review'; record: Review }
@@ -345,6 +345,8 @@ function Mobile({
           <EditRoll
             article={route.article}
             roll={route.roll}
+            catalog={catalog}
+            initialPickerOpen={route.openPicker}
             canDelete={canDelete}
             back={back}
             save={(r) => {
@@ -382,8 +384,13 @@ function Mobile({
         return (
           <Rolls
             journal={j}
+            catalog={catalog}
             {...{ prepare, resume, presets, settings }}
-            edit={() => go({ page: 'edit' })}
+            edit={(openPicker = true) => go({ page: 'edit', openPicker })}
+            pickFilm={(filmId) => {
+              const art = catalog.get(filmId)
+              go(art ? { page: 'edit', article: art } : { page: 'edit', openPicker: true })
+            }}
             openArchive={(session) => go({ page: 'record', session })}
           />
         )
@@ -395,8 +402,13 @@ function Mobile({
           return (
             <Rolls
               journal={j}
+              catalog={catalog}
               {...{ prepare, resume, presets, settings }}
-              edit={() => go({ page: 'edit' })}
+              edit={(openPicker = true) => go({ page: 'edit', openPicker })}
+              pickFilm={(filmId) => {
+                const art = catalog.get(filmId)
+                go(art ? { page: 'edit', article: art } : { page: 'edit', openPicker: true })
+              }}
               openArchive={(session) => go({ page: 'record', session })}
             />
           )

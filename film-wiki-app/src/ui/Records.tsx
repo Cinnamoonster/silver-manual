@@ -1,12 +1,15 @@
 import React, { useMemo, useState } from 'react'
-import { View, Text, Pressable, Image } from 'react-native'
-import { ChevronRight, Settings2, SlidersHorizontal } from 'lucide-react-native'
+import { View, Text, Pressable, Image, ScrollView, TextInput } from 'react-native'
+import { BookOpen, ChevronRight, Search, Settings2, SlidersHorizontal, X } from 'lucide-react-native'
 import { type Roll, uid, type Step } from '../domain'
 import { type Journal, type Outcome } from '../storage'
 import { summarize, type RunSession } from '../runtime'
 import { C, Body, H, Page, Fold, Btn, IconBtn, Field, Choice, Photo, style as s } from './kit'
-import { Memo } from './Objects'
-import type { Article } from '../catalog'
+import { Carton } from './Carton'
+import { objectOf } from './LibraryEntries'
+import { Memo, ObjectArt } from './Objects'
+import { extractCatalogDefaults, popularRollFilms, searchRollFilms, shortFilmTitle } from './rollCatalog'
+import type { Article, Catalog, Summary } from '../catalog'
 import { short } from './Library'
 const groups = [
   [
@@ -78,9 +81,27 @@ export function RollInfo({ r }: { r: Roll }) {
     </View>
   )
 }
+function RollThumb({ item, format, height = 58 }: { item?: Summary | null; format: string; height?: number }) {
+  if (item && item.kind === 'film') {
+    const art = objectOf(item.id)
+    return (
+      <View style={{ width: 82 }}>
+        {art === 'box' ? (
+          <Carton item={item} height={height} />
+        ) : (
+          <ObjectArt id={item.id} variant={art} width="100%" height={height} />
+        )}
+      </View>
+    )
+  }
+  return <Memo id={item?.id ?? ''} format={format} />
+}
+
 export function EditRoll({
   article,
   roll,
+  catalog,
+  initialPickerOpen = false,
   canDelete = false,
   back,
   save,
@@ -89,6 +110,8 @@ export function EditRoll({
 }: {
   article?: Article
   roll?: Roll
+  catalog?: Catalog
+  initialPickerOpen?: boolean
   canDelete?: boolean
   back: () => void
   save: (r: Roll) => void
@@ -96,15 +119,76 @@ export function EditRoll({
   remove?: (id: string) => void
 }) {
   const process = article?.kind === 'process'
-  const [name, N] = useState(roll?.name ?? (article && !process ? short(article.title) : ''))
-  const [format, F] = useState(roll?.format ?? '')
+  const initialSelected = useMemo<Summary | null>(() => {
+    if (article && !process) return article
+    if (roll?.articleId && catalog) {
+      const hit = catalog.get(roll.articleId)
+      if (hit && (hit.kind === 'film' || hit.kind === 'raw')) return hit
+    }
+    return null
+  }, [article, catalog, process, roll?.articleId])
+
+  const initialDefaults = useMemo(
+    () => (!roll && initialSelected ? extractCatalogDefaults(initialSelected) : null),
+    [initialSelected, roll],
+  )
+
+  const [selectedFilm, setSelectedFilm] = useState<Summary | null>(initialSelected)
+  const [pickerOpen, setPickerOpen] = useState(() => Boolean(catalog && !process && (initialPickerOpen || (!roll && !initialSelected))))
+  const [filmQuery, setFilmQuery] = useState('')
+  const [autoNamedFrom, setAutoNamedFrom] = useState<string>(initialDefaults?.name ?? '')
+
+  const [name, N] = useState(roll?.name ?? initialDefaults?.name ?? '')
+  const [format, F] = useState(roll?.format ?? initialDefaults?.suggestedFormat ?? '')
   const [photo, P] = useState(roll?.photo ?? '')
   const [values, V] = useState<Record<string, string>>(
-    roll?.fields ??
-      (process ? { process: article.title } : article ? { candidates: short(article.title) } : {}),
+    () =>
+      roll?.fields ??
+      (process
+        ? { process: article!.title }
+        : initialDefaults
+          ? {
+              candidates: initialDefaults.candidates,
+              ...(initialDefaults.rated ? { rated: initialDefaults.rated } : {}),
+            }
+          : {}),
   )
   const [error, E] = useState('')
   const [confirmRemove, setConfirmRemove] = useState(false)
+
+  const pickerResults = useMemo(
+    () => (catalog && pickerOpen ? searchRollFilms(catalog, filmQuery) : { formal: [], raw: [] }),
+    [catalog, filmQuery, pickerOpen],
+  )
+
+  function pickCatalogFilm(item: Summary) {
+    const def = extractCatalogDefaults(item)
+    setSelectedFilm(item)
+    setPickerOpen(false)
+    setFilmQuery('')
+    if (!name.trim() || (autoNamedFrom && name.trim() === autoNamedFrom)) {
+      N(def.name)
+      setAutoNamedFrom(def.name)
+    }
+    if (!format && def.suggestedFormat) {
+      F(def.suggestedFormat)
+    }
+    V((prev) => ({
+      ...prev,
+      candidates: def.candidates,
+      ...(def.rated && !prev.rated ? { rated: def.rated } : {}),
+    }))
+    E('')
+  }
+
+  function clearSelectedFilm() {
+    if (autoNamedFrom && name.trim() === autoNamedFrom) {
+      N('')
+      setAutoNamedFrom('')
+    }
+    setSelectedFilm(null)
+  }
+
   const field = (k: string, label: string, hint?: string) => (
     <Field
       key={k}
@@ -117,7 +201,7 @@ export function EditRoll({
   )
   function buildRoll(): Roll | null {
     if (!name.trim()) {
-      E('给这卷取一个便于辨认的名字')
+      E('给这卷取一个便于辨认的名字，或先从资料库选一款胶片')
       return null
     }
     if (
@@ -129,7 +213,7 @@ export function EditRoll({
     }
     const clean = Object.fromEntries(
       Object.entries(values)
-        .filter(([k, v]) => v.trim())
+        .filter(([, v]) => v.trim())
         .map(([k, v]) => [k, v.trim()]),
     )
     return {
@@ -138,7 +222,7 @@ export function EditRoll({
       fields: clean,
       photo,
       id: roll?.id ?? uid(),
-      articleId: roll?.articleId ?? article?.id ?? '',
+      articleId: selectedFilm?.id ?? (process ? article?.id ?? '' : ''),
       version: (roll?.version ?? 0) + 1,
       updated: new Date().toISOString(),
     }
@@ -159,24 +243,224 @@ export function EditRoll({
         </>
       }
     >
-      {article && (
+      {process && article && (
         <View style={s.row}>
           <Memo id={article.id} format={format} />
           <View style={{ flex: 1 }}>
-            <Text style={s.head}>{process ? '工艺目标' : '参考条目'}</Text>
+            <Text style={s.head}>工艺目标</Text>
             <Body muted>{article.title}</Body>
           </View>
         </View>
       )}
-      <Field label="卷名" value={name} change={N} hint="这卷拍了什么？" />
+      {!process && catalog && (
+        <View
+          testID="roll-catalog-section"
+          style={{
+            backgroundColor: '#f1f0e8',
+            borderColor: '#d9d8ce',
+            borderWidth: 1,
+            borderRadius: 12,
+            padding: 12,
+            gap: 10,
+          }}
+        >
+          <View style={s.spread}>
+            <View style={[s.row, { gap: 6 }]}>
+              <BookOpen size={15} color={C.green} />
+              <Text style={[s.meta, { color: C.green, letterSpacing: 0.4 }]}>资料库胶片</Text>
+            </View>
+            <View style={[s.row, { gap: 10 }]}>
+              {selectedFilm && (
+                <Pressable
+                  testID="roll-catalog-clear"
+                  accessibilityRole="button"
+                  onPress={clearSelectedFilm}
+                  hitSlop={8}
+                >
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: C.hint }}>取消关联</Text>
+                </Pressable>
+              )}
+              <Pressable
+                testID="roll-catalog-toggle"
+                accessibilityRole="button"
+                onPress={() => setPickerOpen((v) => !v)}
+                hitSlop={8}
+              >
+                <Text style={{ fontSize: 13, fontWeight: '700', color: C.accent }}>
+                  {pickerOpen ? '收起选择' : selectedFilm ? '更换胶片' : '从资料库选择'}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+
+          {selectedFilm && (
+            <View testID={'roll-selected-' + selectedFilm.id} style={[s.row, { gap: 10 }]}>
+              <RollThumb item={selectedFilm} format={format} height={58} />
+              <View style={{ flex: 1, gap: 3 }}>
+                <Text style={[s.head, { fontSize: 16 }]} numberOfLines={2}>
+                  {shortFilmTitle(selectedFilm.title)}
+                </Text>
+                <Text style={s.muted} numberOfLines={1}>
+                  {selectedFilm.subtitle}
+                </Text>
+                {selectedFilm.tags.length > 0 && (
+                  <Text style={[s.meta, { letterSpacing: 0 }]} numberOfLines={1}>
+                    {selectedFilm.tags.slice(0, 4).join(' · ')}
+                  </Text>
+                )}
+              </View>
+            </View>
+          )}
+
+          {pickerOpen && (
+            <View testID="roll-catalog-picker" style={{ gap: 10 }}>
+              <View
+                style={[
+                  s.row,
+                  {
+                    backgroundColor: '#ffffff',
+                    borderColor: '#d4d4ca',
+                    borderWidth: 1,
+                    borderRadius: 10,
+                    paddingHorizontal: 10,
+                    minHeight: 42,
+                    gap: 6,
+                  },
+                ]}
+              >
+                <Search size={16} color={C.hint} />
+                <TextInput
+                  testID="roll-catalog-query"
+                  accessibilityLabel="搜索资料库胶片"
+                  style={{ flex: 1, fontSize: 15, color: C.ink, paddingVertical: 8 }}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  value={filmQuery}
+                  onChangeText={setFilmQuery}
+                  placeholder="搜胶片名或型号，如 Portra、金200、HP5、Velvia"
+                  placeholderTextColor="#7a7d76"
+                  returnKeyType="search"
+                />
+                {!!filmQuery && (
+                  <Pressable onPress={() => setFilmQuery('')} hitSlop={8} accessibilityLabel="清空">
+                    <X size={16} color={C.hint} />
+                  </Pressable>
+                )}
+              </View>
+
+              {pickerResults.formal.length > 0 && (
+                <View style={{ gap: 6 }}>
+                  <Text style={[s.meta, { letterSpacing: 0 }]}>
+                    {filmQuery.trim()
+                      ? `胶片专题（${pickerResults.formal.length}）`
+                      : '常用与收录胶片（点选即可填入）'}
+                  </Text>
+                  <ScrollView
+                    nestedScrollEnabled
+                    style={{ maxHeight: 240 }}
+                    contentContainerStyle={{ gap: 6 }}
+                    keyboardShouldPersistTaps="handled"
+                  >
+                    {pickerResults.formal.map((item) => {
+                      const active = selectedFilm?.id === item.id
+                      return (
+                        <Pressable
+                          key={item.id}
+                          testID={'roll-pick-' + item.id}
+                          accessibilityRole="button"
+                          onPress={() => pickCatalogFilm(item)}
+                          style={({ pressed }) => [
+                            s.row,
+                            {
+                              backgroundColor: active ? '#e6f1ea' : '#faf9f5',
+                              borderColor: active ? C.green : '#dedcd3',
+                              borderWidth: 1,
+                              borderRadius: 9,
+                              paddingHorizontal: 8,
+                              paddingVertical: 7,
+                              gap: 10,
+                              opacity: pressed ? 0.7 : 1,
+                            },
+                          ]}
+                        >
+                          <RollThumb item={item} format={format} height={46} />
+                          <View style={{ flex: 1, gap: 2 }}>
+                            <Text style={{ fontSize: 14, fontWeight: '700', color: C.ink }} numberOfLines={1}>
+                              {shortFilmTitle(item.title)}
+                            </Text>
+                            <Text style={{ fontSize: 12, color: C.hint }} numberOfLines={1}>
+                              {item.subtitle}
+                            </Text>
+                          </View>
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: active ? C.green : C.accent }}>
+                            {active ? '已选' : '选用'}
+                          </Text>
+                        </Pressable>
+                      )
+                    })}
+                  </ScrollView>
+                </View>
+              )}
+
+              {pickerResults.raw.length > 0 && (
+                <View style={{ gap: 6 }}>
+                  <Text style={[s.meta, { letterSpacing: 0 }]}>
+                    历史目录胶片（{pickerResults.raw.length}）
+                  </Text>
+                  <View style={{ gap: 5 }}>
+                    {pickerResults.raw.slice(0, 6).map((item) => (
+                      <Pressable
+                        key={item.id}
+                        testID={'roll-pick-' + item.id}
+                        accessibilityRole="button"
+                        onPress={() => pickCatalogFilm(item)}
+                        style={({ pressed }) => [
+                          s.spread,
+                          {
+                            backgroundColor: '#faf9f5',
+                            borderColor: '#e1dfd7',
+                            borderWidth: 1,
+                            borderRadius: 8,
+                            paddingHorizontal: 10,
+                            paddingVertical: 8,
+                            gap: 8,
+                            opacity: pressed ? 0.7 : 1,
+                          },
+                        ]}
+                      >
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <Text style={{ fontSize: 14, fontWeight: '600', color: C.ink }} numberOfLines={1}>
+                            {item.title}
+                          </Text>
+                          <Text style={{ fontSize: 12, color: C.hint }} numberOfLines={1}>
+                            {item.subtitle}
+                          </Text>
+                        </View>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: C.accent }}>选用</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
+              )}
+
+              {!!filmQuery.trim() &&
+                pickerResults.formal.length === 0 &&
+                pickerResults.raw.length === 0 && (
+                  <Body muted>资料库里暂未搜到「{filmQuery.trim()}」，可直接在下方自定义卷名。</Body>
+                )}
+            </View>
+          )}
+        </View>
+      )}
+      <Field label="卷名" value={name} change={N} hint="例如：京都秋日 · Portra 400" />
       <Body>幅面</Body>
       <Choice
         value={format || '未知'}
         options={['未知', '135', '120', '页片', '电影片', '其他']}
         change={(v) => F(v === '未知' ? '' : v)}
       />
-      {field('ei', '实际拍摄 EI', '留空表示未知')}
-      <Body muted>条目只作为线索。未确认的母卷、日期和感光度会保留未知。</Body>
+      {field('ei', '实际拍摄 EI', '留空表示未知（不会按原厂 ISO 自动推断）')}
+      <Body muted>关联资料库仅提供胶片线索；未确认的实拍 EI、有效期与保存史会保留未知。</Body>
       {groups.map(([label, items], i) => (
         <Fold title={label} key={label}>
           {i === 0 && (
@@ -218,7 +502,9 @@ export function EditRoll({
 }
 export function Rolls({
   journal,
+  catalog,
   edit,
+  pickFilm,
   prepare,
   resume,
   presets,
@@ -226,7 +512,9 @@ export function Rolls({
   openArchive,
 }: {
   journal: Journal
-  edit: () => void
+  catalog?: Catalog
+  edit: (openPicker?: boolean) => void
+  pickFilm?: (filmId: string) => void
   prepare: (r: Roll) => void
   resume: (r: RunSession) => void
   presets: () => void
@@ -237,6 +525,17 @@ export function Rolls({
   const rolls = journal.all('roll')
   const runs = journal.all('run')
   const active = runs.find((x) => x.status === 'active')
+  const quickFilms = useMemo(() => (catalog ? popularRollFilms(catalog, 6) : []), [catalog])
+  const rollArticleMap = useMemo(() => {
+    const map = new Map<string, Summary | null>()
+    if (!catalog) return map
+    for (const r of rolls) {
+      if (r.articleId && !map.has(r.articleId)) {
+        map.set(r.articleId, catalog.get(r.articleId))
+      }
+    }
+    return map
+  }, [catalog, rolls])
   const runsByRoll = useMemo(() => {
     const map = new Map<string, RunSession[]>()
     for (const run of runs) {
@@ -263,7 +562,7 @@ export function Rolls({
           <IconBtn action={presets} label="配方与预设库">
             <SlidersHorizontal color={C.ink} size={21} />
           </IconBtn>
-          <Btn label="＋ 新建" muted small action={edit} />
+          <Btn label="＋ 记一卷" muted small action={() => edit(true)} />
           <IconBtn action={settings} label="设置">
             <Settings2 color={C.ink} size={22} />
           </IconBtn>
@@ -301,20 +600,61 @@ export function Rolls({
         </View>
       )}
       {!rolls.length && (
-        <>
-          <View style={{ alignItems: 'center', marginTop: 50 }}>
-            <Memo id="" format="" />
+        <View style={{ gap: 14, paddingTop: 12 }}>
+          <View style={{ gap: 6 }}>
+            <H>记下手边这一卷</H>
+            <Body muted>可直接从资料库挑一款胶片建立本卷记录，也可以新建自定义空白卷。</Body>
           </View>
-          <H>记下手边这一卷</H>
-          <Body muted>从材料条目建立记录，或先记一个卷名，之后再补充。</Body>
-          <Btn label="新建胶卷" action={edit} />
+          <Btn label="从资料库选一卷开始" action={() => edit(true)} />
+          {quickFilms.length > 0 && pickFilm && (
+            <View testID="rolls-quick-picks" style={{ gap: 8 }}>
+              <Text style={[s.meta, { letterSpacing: 0.4 }]}>常用胶片快选</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: 10, paddingVertical: 2 }}
+              >
+                {quickFilms.map((item) => (
+                  <Pressable
+                    key={item.id}
+                    testID={'rolls-quick-' + item.id}
+                    accessibilityRole="button"
+                    onPress={() => pickFilm(item.id)}
+                    style={({ pressed }) => ({
+                      width: 126,
+                      backgroundColor: '#f3f2eb',
+                      borderColor: '#dcdbd1',
+                      borderWidth: 1,
+                      borderRadius: 10,
+                      padding: 9,
+                      gap: 6,
+                      opacity: pressed ? 0.7 : 1,
+                    })}
+                  >
+                    <Carton item={item} height={64} />
+                    <Text
+                      numberOfLines={1}
+                      style={{ fontSize: 13, fontWeight: '700', color: C.ink }}
+                    >
+                      {shortFilmTitle(item.title)}
+                    </Text>
+                    <Text numberOfLines={1} style={{ fontSize: 11, color: C.hint }}>
+                      {item.tags.slice(0, 2).join(' · ') || item.subtitle}
+                    </Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </View>
+          )}
+          <Btn muted label="自定义空白胶卷" action={() => edit(false)} />
           <Btn muted label="管理配方与常用预设" action={presets} />
-        </>
+        </View>
       )}
       {!!rolls.length && !visible.length && <Body muted>该分组下暂无胶卷。</Body>}
       {visible.map((r) => {
         const history = runsByRoll.get(r.id) ?? []
         const isRunning = active?.plan.rolls.some((x) => x.id === r.id)
+        const linked = r.articleId ? rollArticleMap.get(r.articleId) : null
         const statusText = isRunning
           ? '冲洗中'
           : history.length
@@ -326,9 +666,9 @@ export function Rolls({
             <Pressable
               accessibilityRole="button"
               onPress={() => prepare(r)}
-              style={[s.row, { gap: 15 }]}
+              style={[s.row, { gap: 13 }]}
             >
-              <Memo id={r.articleId} format={r.format} />
+              <RollThumb item={linked} format={r.format} height={58} />
               <View style={{ flex: 1, gap: 4 }}>
                 <View style={[s.row, { justifyContent: 'space-between' }]}>
                   <Text style={[s.head, { flex: 1 }]} numberOfLines={1}>
