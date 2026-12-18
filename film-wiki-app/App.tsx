@@ -17,6 +17,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 import { BookOpen, Archive, Film } from 'lucide-react-native'
 import { SQLiteProvider, useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite'
 import { Catalog, type Article } from './src/catalog'
+import { edition } from './src/edition'
 import { ACTIVE_CATALOG } from './src/catalog/active'
 import {
   loadActiveCatalogSpec,
@@ -618,6 +619,7 @@ function Data({
   )
 }
 export default function App() {
+  useEffect(() => edition.mount?.(), [])
   const [loading, set] = useState(true)
   const [catalogSpec, setCatalogSpec] = useState<ActiveCatalogSpec>(() => loadActiveCatalogSpec())
   const ready = React.useCallback(async () => set(false), [])

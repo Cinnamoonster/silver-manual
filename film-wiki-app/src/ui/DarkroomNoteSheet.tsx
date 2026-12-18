@@ -102,11 +102,13 @@ export function DarkroomNoteSheet({
   outcome,
   manuscript,
   catalog,
+  readOnly = false,
 }: {
   session: RunSession
   outcome: Outcome
   manuscript?: ManuscriptState | null
   catalog?: Catalog
+  readOnly?: boolean
 }) {
   const [exportMsg, setExportMsg] = useState('')
   const [exporting, setExporting] = useState(false)
@@ -254,48 +256,58 @@ export function DarkroomNoteSheet({
           )}
         </View>
       ) : (
-        <View
-          style={{
-            borderWidth: 1,
-            borderStyle: 'dashed',
-            borderColor: PALETTE.borderStrong,
-            borderRadius: 8,
-            paddingVertical: 13,
-            paddingHorizontal: 12,
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 8,
-            backgroundColor: PALETTE.paperWarm,
-          }}
-        >
-          <Camera size={14} color={PALETTE.hint} />
-          <Text style={TYPE.caption}>扫描成片后在下方添加样片，即可自动嵌入本页暗房手记</Text>
-        </View>
+        !readOnly && (
+          <View
+            style={{
+              borderWidth: 1,
+              borderStyle: 'dashed',
+              borderColor: PALETTE.borderStrong,
+              borderRadius: 8,
+              paddingVertical: 13,
+              paddingHorizontal: 12,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
+              backgroundColor: PALETTE.paperWarm,
+            }}
+          >
+            <Camera size={14} color={PALETTE.hint} />
+            <Text style={TYPE.caption}>扫描成片后在下方添加样片，即可自动嵌入本页暗房手记</Text>
+          </View>
+        )
       )}
 
-      <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: PALETTE.border, paddingTop: 9 }}>
-        <Text style={TYPE.kicker}>观片与暗房批注</Text>
-        {data.preNote ? <HandNoteText>冲前批注：{data.preNote}</HandNoteText> : null}
-        {data.observation ? <HandNoteText>底片观察：{data.observation}</HandNoteText> : null}
-        {data.rating ? <HandNoteText>主观评语：{data.rating}</HandNoteText> : null}
-        {data.postNotes ? <HandNoteText>偏差记录：{data.postNotes}</HandNoteText> : null}
-        {data.tempLogs.length > 0 ? (
-          <Text style={{ fontFamily: FONT.mono, fontSize: 12, color: PALETTE.accent }}>
-            实测液温：{data.tempLogs.join(' · ')}
-          </Text>
-        ) : null}
-        {data.runNotes.length > 0 ? (
-          <Text style={{ fontFamily: FONT.mono, fontSize: 12, color: PALETTE.hint }}>
-            暗房事件：{data.runNotes.join(' · ')}
-          </Text>
-        ) : null}
-        {!data.preNote && !data.observation && !data.rating && !data.postNotes && (
-          <HandNoteText style={{ color: PALETTE.hint }}>
-            在下方填写底片观察、个人评价与偏差备注，手记页会实时同步更新。
-          </HandNoteText>
-        )}
-      </View>
+      {(!readOnly ||
+        data.preNote ||
+        data.observation ||
+        data.rating ||
+        data.postNotes ||
+        data.tempLogs.length > 0 ||
+        data.runNotes.length > 0) && (
+        <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: PALETTE.border, paddingTop: 9 }}>
+          <Text style={TYPE.kicker}>观片与暗房批注</Text>
+          {data.preNote ? <HandNoteText>冲前批注：{data.preNote}</HandNoteText> : null}
+          {data.observation ? <HandNoteText>底片观察：{data.observation}</HandNoteText> : null}
+          {data.rating ? <HandNoteText>主观评语：{data.rating}</HandNoteText> : null}
+          {data.postNotes ? <HandNoteText>偏差记录：{data.postNotes}</HandNoteText> : null}
+          {data.tempLogs.length > 0 ? (
+            <Text style={{ fontFamily: FONT.mono, fontSize: 12, color: PALETTE.accent }}>
+              实测液温：{data.tempLogs.join(' · ')}
+            </Text>
+          ) : null}
+          {data.runNotes.length > 0 ? (
+            <Text style={{ fontFamily: FONT.mono, fontSize: 12, color: PALETTE.hint }}>
+              暗房事件：{data.runNotes.join(' · ')}
+            </Text>
+          ) : null}
+          {!readOnly && !data.preNote && !data.observation && !data.rating && !data.postNotes && (
+            <HandNoteText style={{ color: PALETTE.hint }}>
+              在下方填写底片观察、个人评价与偏差备注，手记页会实时同步更新。
+            </HandNoteText>
+          )}
+        </View>
+      )}
 
       <View style={{ gap: 6, paddingTop: 4 }}>
         <Pressable

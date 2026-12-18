@@ -11,6 +11,8 @@ import {
   type PlanDraft,
 } from '../domain'
 import { Btn, Field, Page, Body, H, Choice, style as s, C } from './kit'
+import { edition } from '../edition'
+import { editStep } from './recipeAlerts'
 const blank = () => ({
   step_id: uid(),
   name: '',
@@ -25,6 +27,7 @@ const blank = () => ({
   light: '',
   check: '',
   alerts: '',
+  reviewAlerts: false,
   conditional: false,
 })
 type Entry = ReturnType<typeof blank>
@@ -42,6 +45,8 @@ export function RecipeEditor({
   back: () => void
   save: (r: Recipe) => void
 }) {
+  const access = edition.useAccess('recipe')
+  const TimerTools = edition.TimerTools
   const [title, T] = useState(base?.title ?? ''),
     [author, A] = useState(base?.author ?? ''),
     [method, M] = useState(base?.method ?? input.equipment?.method ?? '')
@@ -55,6 +60,7 @@ export function RecipeEditor({
           temperature: String(x.temperature_c ?? ''),
           duration: String(x.duration_s ?? ''),
           conditional: x.duration_s === null,
+          reviewAlerts: false,
           alerts: x.cues.map((c) => c.at_s + ' ' + c.text).join('\n'),
         }))
       : [blank()],
@@ -84,6 +90,7 @@ export function RecipeEditor({
   function submit() {
     const parseErrors: string[] = []
     const steps = entries.map((x, i) => {
+      if (x.reviewAlerts) parseErrors.push('第 ' + (i + 1) + ' 浴 · 请核对计时调整后的附加提醒')
       const durationText = x.duration.trim()
       const tempText = x.temperature.trim()
       const alertLines = x.alerts
@@ -152,6 +159,7 @@ export function RecipeEditor({
       <Body muted>
         逐浴记录从进液到排出的完整流程。当前编辑器适用于线性罐冲。不要只填显影时间，也不要把研究条目当作完整配方。
       </Body>
+      {access.panel}
       {!base && (
         <View style={s.box}>
           <Text style={s.meta}>快速套用空白步骤骨架（不含时间与温度数值）</Text>
@@ -197,10 +205,11 @@ export function RecipeEditor({
       />
       {entries.map((x, i) => {
         function update(patch: Partial<Entry>) {
-          S(entries.map((item, j) => (i === j ? { ...item, ...patch } : item)))
+          S(entries.map((item, j) => (i === j ? editStep(item, patch) : item)))
+          if (patch.reviewAlerts === false) I([])
         }
         const field = (
-          key: Exclude<keyof Entry, 'conditional'>,
+          key: Exclude<keyof Entry, 'conditional' | 'reviewAlerts'>,
           label: string,
           hint?: string,
           multi = false,
@@ -257,6 +266,23 @@ export function RecipeEditor({
             {field('check', '检查与记录要求')}
             {field('light', '光照要求')}
             {field('alerts', '附加提醒（选填）', '每行填写起计后秒数、空格和提示内容', true)}
+            {x.reviewAlerts && (
+              <View style={s.box}>
+                <Body>计时条件已改动，原提醒仍按旧秒数填写。请核对每条提醒的时间和操作。</Body>
+                <Btn muted label="已核对本浴提醒" action={() => update({ reviewAlerts: false })} />
+              </View>
+            )}
+            {TimerTools && (
+              <TimerTools
+                editable={access.editable}
+                end={x.end === 'drain_end' || x.end === 'drain_start' ? x.end : ''}
+                duration={x.conditional ? '' : x.duration}
+                alerts={x.alerts}
+                onAlerts={(alerts) => {
+                  if (access.editable) update({ alerts })
+                }}
+              />
+            )}
           </View>
         )
       })}

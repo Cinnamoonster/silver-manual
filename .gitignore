@@ -1,5 +1,7 @@
 /reference/
 /outputs/
+# Independent private checkout. Community builds never require this directory.
+/film-wiki-app/play/
 node_modules/
 .expo/
 dist/

@@ -39,7 +39,7 @@ import {
   type Action,
   type VoiceMode,
 } from './engine'
-import { answer, following, modes } from './voice'
+import { answer, cueInPhase, following, modes } from './voice'
 import { useRunner, type RuntimeProps } from './useRunner'
 import { device } from './platform'
 import type { Capabilities } from './device'
@@ -726,7 +726,7 @@ export function RuntimeScreen(props: RuntimeProps) {
     !s.end && !due
       ? [...step.cues]
           .sort((a, b) => a.at_s - b.at_s)
-          .find((c) => elapsed === null || c.at_s * 1000 > elapsed)
+          .find((c) => cueInPhase(s.phase, c.text) && (elapsed === null || c.at_s * 1000 > elapsed))
       : undefined
   const last = [...s.events]
     .reverse()

@@ -84,6 +84,12 @@ export function answer(s: RunSession, now: Clock, intent: Intent['type']) {
   return status + time + command
 }
 export type Cue = { id: string; text: string; critical: boolean }
+// Editable marker survives the standard text editor, immutable plans and JSON backups.
+export const processingOnly = '【处理中】'
+export function cueInPhase(phase: number, text: string) {
+  return phase === 2 || !text.startsWith(processingOnly)
+}
+
 export function dueCue(s: RunSession, now: Clock, narration?: NarrationScript | null): Cue | null {
   if (s.status !== 'active' || !s.anchor || s.end) return null
   const { elapsed, remaining, due } = timing(s, now)
@@ -102,6 +108,7 @@ export function dueCue(s: RunSession, now: Clock, narration?: NarrationScript | 
       : null
   // Only select cues inside their current window. Do not queue missed actions after resume.
   const hits = st.cues
+    .filter((c) => cueInPhase(s.phase, c.text))
     .filter((c) => elapsed >= c.at_s * 1000 && elapsed < c.at_s * 1000 + 1500)
     .sort((a, b) => b.at_s - a.at_s)
   if (hits[0]) {
@@ -111,7 +118,7 @@ export function dueCue(s: RunSession, now: Clock, narration?: NarrationScript | 
           id: id + key,
           text: hits
             .filter((c) => c.at_s === hits[0]!.at_s)
-            .map((c) => c.text)
+            .map((c) => (c.text.startsWith(processingOnly) ? c.text.slice(processingOnly.length) : c.text))
             .join('。'),
           critical: true,
         }

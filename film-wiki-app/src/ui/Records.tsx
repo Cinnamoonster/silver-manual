@@ -3,6 +3,7 @@ import { View, Text, Pressable, Image, ScrollView, TextInput } from 'react-nativ
 import { BookOpen, ChevronRight, Search, Settings2, SlidersHorizontal, X } from 'lucide-react-native'
 import { type Roll, uid, type Step } from '../domain'
 import { type Journal, type Outcome } from '../storage'
+import { edition } from '../edition'
 import { summarize, type RunSession } from '../runtime'
 import { C, Body, H, Page, Fold, Btn, IconBtn, Field, Choice, Photo, style as s } from './kit'
 import { Carton } from './Carton'
@@ -742,12 +743,16 @@ export function Archives({
   settings: () => void
 }) {
   const [filter, setFilter] = useState<'all' | 'real' | 'drill'>('all')
-  const runs = journal.all('run').filter((x) => x.status !== 'active')
+  const logbook = edition.useAccess('archive')
+  const runs = useMemo(() => journal.all('run').filter((x) => x.status !== 'active'), [journal])
+  const results = useMemo(() => new Map(journal.all('outcome').map((x) => [x.id, x])), [journal])
   const realCount = runs.filter((x) => x.plan.kind !== 'drill').length
   const drillCount = runs.length - realCount
-  const visible = runs.filter((x) =>
-    filter === 'real' ? x.plan.kind !== 'drill' : filter === 'drill' ? x.plan.kind === 'drill' : true,
-  )
+  const visible = runs.filter((x) => {
+    if (filter === 'real' && x.plan.kind === 'drill') return false
+    if (filter === 'drill' && x.plan.kind !== 'drill') return false
+    return logbook.matches?.(x, results.get(x.id)) ?? true
+  })
   return (
     <Page
       title="冲后档案"
@@ -757,6 +762,7 @@ export function Archives({
         </IconBtn>
       }
     >
+      {logbook.panel}
       {runs.length > 0 && (
         <View style={[s.row, { gap: 6 }]}>
           {(
@@ -790,7 +796,7 @@ export function Archives({
       {!runs.length && <Body muted>完成计时后，来这里查看每一卷的实际操作、时间偏差和样片。</Body>}
       {!!runs.length && !visible.length && <Body muted>当前分组暂无记录。</Body>}
       {visible.map((r) => {
-        const out = journal.read('outcome', r.id)
+        const out = results.get(r.id)
         const isDrill = r.plan.kind === 'drill'
         return (
           <Pressable
@@ -808,7 +814,15 @@ export function Archives({
             <View style={s.spread}>
               <Text style={s.meta}>
                 {r.plan.selected_at.slice(0, 10)}　/　
-                {isDrill ? '空罐演练' : r.status === 'aborted' ? '中止' : out ? '已归档' : '待补结果'}
+                {isDrill
+                  ? '空罐演练'
+                  : r.status === 'aborted'
+                    ? '中止'
+                    : out
+                      ? '已归档'
+                      : logbook.editable
+                        ? '待补结果'
+                        : '操作记录'}
               </Text>
               <ChevronRight size={18} color={C.ink} />
             </View>
@@ -852,6 +866,8 @@ export function Record({
   back: () => void
   done: () => void
 }) {
+  const logbook = edition.useAccess(r.plan.kind === 'drill' ? 'drill' : 'entry')
+  const editable = logbook.editable || r.plan.kind === 'drill'
   const [out, O] = useState<Outcome>(
     () => journal.read('outcome', r.id) ?? { id: r.id, notes: '', rating: '', observation: '', scans: [] },
   )
@@ -862,6 +878,7 @@ export function Record({
   const [error, E] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const save = () => {
+    if (!editable) return
     try {
       journal.put('outcome', out, r.id)
       done()
@@ -882,17 +899,28 @@ export function Record({
   }
   return (
     <Page
-      title="摄影师暗房手记"
+      title={edition.channel === 'play' ? '冲洗日志' : '摄影师暗房手记'}
       back={back}
       footer={
         <>
           {!!error && <Body css={{ color: C.accent }}>{error}</Body>}
-          <Btn label="保存暗房手记与档案" action={save} />
+          {editable ? (
+            <Btn label="保存暗房手记与档案" action={save} />
+          ) : (
+            <Btn label="返回冲后档案" action={done} />
+          )}
         </>
       }
     >
-      <DarkroomNoteSheet session={r} outcome={out} manuscript={manuscript} catalog={catalog} />
-      <H>补充手记与观片记录</H>
+      <DarkroomNoteSheet
+        session={r}
+        outcome={out}
+        manuscript={manuscript}
+        catalog={catalog}
+        readOnly={!editable}
+      />
+      {r.plan.kind !== 'drill' && logbook.panel}
+      {editable && <H>补充手记与观片记录</H>}
       <Fold title="本卷完整信息与原始时间轴">
         <Text style={s.head}>{r.plan.title}</Text>
         <Body muted>
@@ -944,60 +972,75 @@ export function Record({
           </View>
         ))}
       </Fold>
-      <Field
-        label="实际偏差与备注"
-        hint="记录温差、漏搅或其他现场情况"
-        value={out.notes}
-        change={(notes) => O({ ...out, notes })}
-        multi
-      />
-      <Field
-        label="底片观察"
-        hint="记录反差、颗粒、密度、片基或划痕"
-        value={out.observation}
-        change={(observation) => O({ ...out, observation })}
-      />
-      <Field
-        label="个人评价"
-        hint="记录主观观感与下次调整想法"
-        value={out.rating}
-        change={(rating) => O({ ...out, rating })}
-      />
-      {out.scans.map((scan, i) => {
-        const change = (data: Partial<typeof scan>) =>
-          O({ ...out, scans: out.scans.map((x, j) => (i === j ? { ...x, ...data } : x)) })
-        return (
-          <View style={s.box} key={i}>
-            <View style={s.spread}>
-              <H>样片版本 {i + 1}</H>
-              <Btn
-                muted
-                small
-                label="移除此版本"
-                action={() => O({ ...out, scans: out.scans.filter((_, j) => j !== i) })}
-              />
-            </View>
-            <Photo uri={scan.photo} label="选择样片" change={(photo) => change({ photo })} />
-            <Field
-              label="扫描或翻拍条件"
-              hint="扫描仪 / 翻拍光源与镜头"
-              value={scan.settings}
-              change={(settings) => change({ settings })}
-            />
-            <Field
-              label="反相及后期设置"
-              hint="软件版本与去色罩设置"
-              value={scan.inversion}
-              change={(inversion) => change({ inversion })}
-            />
+      {editable ? (
+        <>
+          <Field
+            label="实际偏差与备注"
+            hint="记录温差、漏搅或其他现场情况"
+            value={out.notes}
+            change={(notes) => O({ ...out, notes })}
+            multi
+          />
+          <Field
+            label="底片观察"
+            hint="记录反差、颗粒、密度、片基或划痕"
+            value={out.observation}
+            change={(observation) => O({ ...out, observation })}
+          />
+          <Field
+            label="个人评价"
+            hint="记录主观观感与下次调整想法"
+            value={out.rating}
+            change={(rating) => O({ ...out, rating })}
+          />
+          {out.scans.map((scan, i) => {
+            const change = (data: Partial<typeof scan>) =>
+              O({ ...out, scans: out.scans.map((x, j) => (i === j ? { ...x, ...data } : x)) })
+            return (
+              <View style={s.box} key={i}>
+                <View style={s.spread}>
+                  <H>样片版本 {i + 1}</H>
+                  <Btn
+                    muted
+                    small
+                    label="移除此版本"
+                    action={() => O({ ...out, scans: out.scans.filter((_, j) => j !== i) })}
+                  />
+                </View>
+                <Photo uri={scan.photo} label="选择样片" change={(photo) => change({ photo })} />
+                <Field
+                  label="扫描或翻拍条件"
+                  hint="扫描仪 / 翻拍光源与镜头"
+                  value={scan.settings}
+                  change={(settings) => change({ settings })}
+                />
+                <Field
+                  label="反相及后期设置"
+                  hint="软件版本与去色罩设置"
+                  value={scan.inversion}
+                  change={(inversion) => change({ inversion })}
+                />
+              </View>
+            )
+          })}
+          <Btn
+            muted
+            label="＋ 添加样片版本"
+            action={() => O({ ...out, scans: [...out.scans, { photo: '', settings: '', inversion: '' }] })}
+          />
+        </>
+      ) : (
+        out.scans.map((scan, index) => (
+          <View key={index} style={s.box}>
+            <H>样片版本 {index + 1}</H>
+            {!!scan.photo && (
+              <Image source={{ uri: scan.photo }} resizeMode="contain" style={{ height: 180 }} />
+            )}
+            {!!scan.settings && <Body>{scan.settings}</Body>}
+            {!!scan.inversion && <Body>{scan.inversion}</Body>}
           </View>
-        )
-      })}
-      <Btn
-        muted
-        label="＋ 添加样片版本"
-        action={() => O({ ...out, scans: [...out.scans, { photo: '', settings: '', inversion: '' }] })}
-      />
+        ))
+      )}
       {r.plan.kind === 'drill' && (
         <Fold title="清理空罐演练记录">
           <Body muted>演练不含胶片与药液，可随时从冲后档案移除，不影响正式冲洗记录。</Body>

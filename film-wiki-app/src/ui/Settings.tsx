@@ -4,6 +4,7 @@ import { File, Paths } from 'expo-file-system'
 import * as Sharing from 'expo-sharing'
 import { Cpu, Database, HardDrive, Image as ImageIcon, Volume2 } from 'lucide-react-native'
 import appConfig from '../../app.json'
+import { edition } from '../edition'
 import { type Journal } from '../storage'
 import { type Catalog } from '../catalog'
 import {
@@ -526,7 +527,7 @@ export function Settings({
       <SettingsCard
         icon={<Database size={15} color={PALETTE.ink} />}
         kicker="CATALOG & UPDATES"
-        title="应用更新与离线资料库"
+        title={edition.channel === 'play' ? 'Google Play 与离线资料库' : '应用更新与离线资料库'}
       >
         <View
           testID="settings-catalog-manifest"
@@ -575,7 +576,13 @@ export function Settings({
         <Btn
           muted
           disabled={checkingUpdates || !!downloadStage}
-          label={checkingUpdates ? '正在检查 GitHub 更新…' : '检查 GitHub 新版本与资料数据包'}
+          label={
+            checkingUpdates
+              ? '正在检查更新…'
+              : edition.channel === 'play'
+                ? '检查离线资料更新'
+                : '检查 GitHub 新版本与资料数据包'
+          }
           action={() => {
             void handleCheckUpdates()
           }}
@@ -608,27 +615,31 @@ export function Settings({
               gap: 10,
             }}
           >
-            <View style={{ gap: 4 }}>
-              <Text style={{ fontSize: 14, fontWeight: '700', color: PALETTE.ink }}>
-                {updateResult.app?.hasUpdate
-                  ? `发现新版应用 · v${updateResult.app.version}`
-                  : `应用已是最新版（v${appVersion}）`}
-              </Text>
-              {updateResult.app?.hasUpdate && updateResult.app.apkUrl && (
-                <>
-                  <Body muted>
-                    {updateResult.app.apkName}（
-                    {(updateResult.app.apkBytes / (1024 * 1024)).toFixed(1)} MiB）
-                  </Body>
-                  <Btn
-                    label="下载新版 Android APK"
-                    action={() => {
-                      void Linking.openURL(updateResult.app!.apkUrl!)
-                    }}
-                  />
-                </>
-              )}
-            </View>
+            {edition.channel === 'play' ? (
+              <Body muted>应用版本由 Google Play 更新。</Body>
+            ) : (
+              <View style={{ gap: 4 }}>
+                <Text style={{ fontSize: 14, fontWeight: '700', color: PALETTE.ink }}>
+                  {updateResult.app?.hasUpdate
+                    ? `发现新版应用 · v${updateResult.app.version}`
+                    : `应用已是最新版（v${appVersion}）`}
+                </Text>
+                {updateResult.app?.hasUpdate && updateResult.app.apkUrl && (
+                  <>
+                    <Body muted>
+                      {updateResult.app.apkName}（{(updateResult.app.apkBytes / (1024 * 1024)).toFixed(1)}{' '}
+                      MiB）
+                    </Body>
+                    <Btn
+                      label="下载新版 Android APK"
+                      action={() => {
+                        void Linking.openURL(updateResult.app!.apkUrl!)
+                      }}
+                    />
+                  </>
+                )}
+              </View>
+            )}
             <View style={[s.divider, { paddingTop: 10, gap: 6 }]}>
               <Text style={{ fontSize: 14, fontWeight: '700', color: PALETTE.ink }}>
                 {!updateResult.dataPack
@@ -651,7 +662,9 @@ export function Settings({
                   />
                 ))}
             </View>
-            <Link title="查看全部 GitHub 发布记录" url={GITHUB_RELEASES_WEB} />
+            {edition.channel === 'community' && (
+              <Link title="查看全部 GitHub 发布记录" url={GITHUB_RELEASES_WEB} />
+            )}
           </View>
         )}
         <Fold title="资料库明细、署名与重置">

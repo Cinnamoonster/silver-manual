@@ -262,3 +262,27 @@ test('P0-13 / 15 · retrospective recovery commits physical state before prompts
   )
   assert.equal(expected(s), 'drain_start')
 })
+
+test('处理中口令仅在完成注入至开始排出之间有效，普通提醒仍可照常使用', () => {
+  const plan = sample((p) => {
+    const step = p.resolved_steps[0]
+    step.duration_s = 120
+    step.start = 'fill_start'
+    step.end = 'drain_end'
+    step.cues = [
+      { at_s: 0, text: '【处理中】搅拌' },
+      { at_s: 2, text: '检查温度' },
+      { at_s: 10, text: '【处理中】搅拌' },
+      { at_s: 105, text: '【处理中】开始排出' },
+    ]
+  })
+  let run = createSession(plan, time(0))
+  run = apply(run, { kind: 'fill_start', version: run.version }, time(1))
+  assert.equal(dueCue(run, time(1)), null)
+  assert.equal(dueCue(run, time(3))?.text, '检查温度')
+  run = apply(run, { kind: 'fill_end', version: run.version }, time(4))
+  assert.equal(dueCue(run, time(11))?.text, '搅拌')
+  run = apply(run, { kind: 'drain_start', version: run.version }, time(101))
+  assert.equal(dueCue(run, time(106)), null)
+  assert.match(dueCue(run, time(121))!.text, /排出完成/)
+})
