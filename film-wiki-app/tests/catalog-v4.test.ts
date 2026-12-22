@@ -170,10 +170,19 @@ test('film status, dated withdrawals and developer bath limits', () => {
     for (const t of times) {
       assert.ok(['bw', 'e6', 'c41', 'ecn2'].includes(t.process))
       assert.ok(t.developer.trim() && t.dilution.trim() && t.source_note.trim())
+      assert.doesNotMatch(t.source_note, /digitaltruth/i, film.id)
       assert.ok(Number.isInteger(t.seconds) && t.seconds > 0)
       assert.ok(Number.isFinite(t.temp_c) && t.temp_c >= 10 && t.temp_c <= 50)
     }
   }
+  assert.equal(
+    db
+      .prepare(
+        "SELECT count(*) n FROM main.entry WHERE id NOT IN ('S006','S007') AND (detail LIKE '%digitaltruth%' OR title LIKE '%Digitaltruth%')",
+      )
+      .get()?.n,
+    0,
+  )
   assert.ok(coverage >= 45)
 })
 

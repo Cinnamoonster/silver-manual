@@ -111,8 +111,8 @@ const references = {
     'https://dc.watch.impress.co.jp/docs/news/1358760.html',
   ],
   dev: [
-    'Digitaltruth · 黑白胶片显影时间表',
-    'https://www.digitaltruth.com/chart/search_text.php?Developer=D-76',
+    'Kodak · J-78 黑白显影液技术手册',
+    'https://business.kodakmoments.com/sites/default/files/files/resources/j78.pdf',
   ],
   shantou: ['中国国家地理 · 汕头影像工业', 'https://www.dili360.com/cng/article/p5fb1f4bd90a5782.htm'],
 }
@@ -177,7 +177,13 @@ const dev = {
   F004: bw(540, 'FOMA R-100 首显 9 至 10 分钟，取下限。', 'FOMADON LQR', '1+10'),
   F005: bw(480, 'ADOX SCALA 反转套药说明 · 160 首显', 'ADOX SCALA 首显液', '工作液', 24),
   F006: bw(450, 'ADOX 技术表 · EI 3，起始液温 20°C，每分钟翻转一次。', 'ADOTECH IV', '1+14'),
-  F008: bw(330, 'Digitaltruth · UN54 负片 EI 100'),
+  F008: bw(
+    420,
+    'Filmotec / ORWO UN54 原厂技术表（Instruction 1182）· 21°C 参考 γ=0.65，5 至 8 分钟中值。',
+    'Kodak D-96',
+    '工作液',
+    21,
+  ),
   F012: bw(540, 'BERGGER Pancro 400 说明书'),
   'pdf-hp5': bw(450, 'ILFORD HP5 Plus · EI 400', 'ILFORD ID-11'),
   'film-konica-ir750': bw(
@@ -209,8 +215,16 @@ const dev = {
     21.1,
   ),
   'film-delta-3200': bw(540, 'ILFORD Delta 3200 · EI 3200', 'ILFORD MICROPHEN'),
-  'film-lucky-shd-100': bw(360, 'Digitaltruth · NEW SHD 100，5 至 7 分钟的中值。'),
-  'film-lucky-shd-400': bw(540, 'Digitaltruth · NEW SHD 400，EI 400'),
+  'film-lucky-shd-100': bw(
+    720,
+    '乐凯 SHD 100 盒内及多源试片对照区间 · 20°C 11 至 12.5 分钟中值（无单一原厂 PDF，新旧批次请试片微调）。',
+    'Kodak D-76',
+    '1+1',
+  ),
+  'film-lucky-shd-400': bw(
+    510,
+    '乐凯 SHD 400 多源试片对照区间 · 20°C 7 至 10 分钟中值（无单一原厂 PDF，建议按批次试片微调）。',
+  ),
 }
 for (const [slug, seconds] of Object.entries({
   'fp4-plus': 510,
@@ -220,16 +234,16 @@ for (const [slug, seconds] of Object.entries({
 })) {
   dev['film-' + slug] = bw(seconds, 'ILFORD 黑白卷片显影表 · 按标称速度', 'ILFORD ID-11')
 }
-for (const [slug, seconds] of Object.entries({
-  'tri-x-400': 405,
-  'tmax-100': 390,
-  'tmax-400': 450,
-  'fomapan-100': 270,
-  'fomapan-400': 450,
-  'era-100': 480,
-  'acros-100-ii': 435,
-})) {
-  dev['film-' + slug] = bw(seconds, 'Digitaltruth · D-76 时间表，按标称速度')
+for (const [slug, seconds, note] of [
+  ['tri-x-400', 405, '柯达 F-4017 原厂技术表 · 20°C 小罐 6 分 45 秒，标称速度。'],
+  ['tmax-100', 390, '柯达 F-4016 原厂技术表 · 20°C 小罐 6 分 30 秒，标称速度。'],
+  ['tmax-400', 450, '柯达 F-4043 原厂技术表 · 20°C 小罐 7 分 30 秒，标称速度。'],
+  ['fomapan-100', 390, 'Foma Bohemia 原厂技术表（foma.cz）· 20°C 小罐 6 至 7 分钟中值，标称速度。'],
+  ['fomapan-400', 450, 'Foma Bohemia 原厂技术表（foma.cz）· 20°C 小罐 7 至 8 分钟中值，标称速度。'],
+  ['era-100', 480, '公元 ERA 100 纸盒内原厂说明 · 20°C D-76 6 至 10 分钟中值，老卷请按保存状况微调。'],
+  ['acros-100-ii', 435, '富士 NEOPAN 100 ACROS II 原厂技术表 · 20°C 小罐 7 分 15 秒，标称速度。'],
+]) {
+  dev['film-' + slug] = bw(seconds, note)
 }
 for (const slug of ['gp3-127', 'gp3-220', 'shanghai-gp3-135', 'shanghai-gp3-120']) {
   dev['film-' + slug] = bw(

@@ -1,10 +1,10 @@
 {
   "schema": "silver-catalog-manifest/1",
   "version": 4,
-  "databaseName": "silver-catalog-v4-f321867f.db",
+  "databaseName": "silver-catalog-v4-36513546.db",
   "assetFile": "assets/catalog-v4.db",
-  "sha256": "f321867f26d6a22d07aba506867aa01eb76720dfe082b6cd6bd61336c7ee30b0",
-  "bytes": 8773632,
+  "sha256": "365135469bb50dc5727a9973caf6eb28fb7e71c3b575fc485f4fa2c5a2f1363f",
+  "bytes": 8785920,
   "counts": {
     "total": 9177,
     "film": 100,
@@ -30,5 +30,5 @@
       "different": 62
     }
   },
-  "syncedAt": "2026-12-17T06:44:23.444Z"
+  "syncedAt": "2026-12-22T06:44:06.568Z"
 }

@@ -11,19 +11,20 @@
 <br />
 
 <a href="https://github.com/Cinnamoonster/silver-manual/releases/latest">
-  <img src="https://img.shields.io/badge/⬇%20下载%20Android%20APK-v1.0.1%20(35%20MB)-1b7c4d?style=for-the-badge&logo=android&logoColor=white" alt="下载 Android APK" />
+  <img src="https://img.shields.io/badge/⬇%20下载%20Android%20APK-v1.2.0%20(35%20MB)-1b7c4d?style=for-the-badge&logo=android&logoColor=white" alt="下载 Android APK" />
 </a>
 &nbsp;
 <a href="https://github.com/Cinnamoonster/silver-manual/issues/new/choose">
-  <img src="https://img.shields.io/badge/📷%20一起投稿胶片与故事-社区共建-cf4b27?style=for-the-badge" alt="社区共建" />
+  <img src="https://img.shields.io/badge/📷%20一起投稿胶片与故事-社区共建-cf4b27?style=for-the-badge&logo=github&logoColor=white" alt="社区共建" />
 </a>
 
 <br />
 
 <p>
-  <img src="https://img.shields.io/badge/100%25%20Offline-SQLite-467359?style=flat-square" alt="Offline First" />
-  <img src="https://img.shields.io/badge/胶片专题-53%20款-1b2620?style=flat-square" alt="53 Films" />
-  <img src="https://img.shields.io/badge/品牌档案-22%20家-8c5500?style=flat-square" alt="22 Brands" />
+  <img src="https://img.shields.io/badge/100%25%20Offline-SQLite%20v4-467359?style=flat-square" alt="Offline First" />
+  <img src="https://img.shields.io/badge/胶片专题-100%20款-1b2620?style=flat-square" alt="100 Films" />
+  <img src="https://img.shields.io/badge/精选故事-24%20篇-8c5500?style=flat-square" alt="24 Stories" />
+  <img src="https://img.shields.io/badge/品牌档案-23%20家-3b5c4d?style=flat-square" alt="23 Brands" />
   <img src="https://img.shields.io/badge/Code-MIT-2c4a3e?style=flat-square" alt="Code MIT License" />
   <img src="https://img.shields.io/badge/Data-CC%20BY--SA%204.0-cf4b27?style=flat-square" alt="Data CC BY-SA 4.0" />
 </p>
@@ -38,7 +39,7 @@
 
 **无需注册、无需联网、开箱即用**——打开就是完整的离线胶片百科与暗房工具箱。
 
-1. **首次安装（Android）**：前往 [**GitHub Releases**](https://github.com/Cinnamoonster/silver-manual/releases/latest) 下载 `SilverManual-1.0.1-arm64-v8a.apk`（约 35 MB，适用 Android 7.0+ / ARM64 手机，同页提供 `.sha256` 校验文件），下载后直接安装即可。
+1. **首次安装（Android）**：前往 [**GitHub Releases**](https://github.com/Cinnamoonster/silver-manual/releases/latest) 下载 `SilverManual-1.2.0-arm64-v8a.apk`（约 35 MB，适用 Android 7.0+ / ARM64 手机），下载后直接安装即可。
 2. **后续资料更新，无需重装 App**：随着社区持续补充新胶片、新故事和最新保质期档案，直接在 App 内点 **「设置 → 检查 GitHub 更新与数据包」**，就能一键下载、自动校验并即时切换最新离线资料库；你自己的录卷记录、配方和暗房档案完全不受影响。
 
 > 💡 **第一次打开推荐这样玩**：切到「胶片」页像翻暗房货架一样挑一卷 `HP5 Plus`，点「建立这一卷」后在底部试一下 **「空罐演练」**——不用装片、不用倒药液，12 秒就能体验完整的暗房发条倒计时、语音提示与冲后归档。
@@ -83,18 +84,19 @@
 ## 🎞️ 给胶片玩家的四个好用之处
 
 ### 1. 像翻暗房冰箱一样的 3D 胶卷架
-- **密铺顶面参数签**：一眼扫过每卷胶片的品牌配色、感光度与片种，右侧字母滑轨带放大镜速查。
+- **密铺顶面参数签与多维筛选**：按「在产 / 已停产」、「彩负 / 黑白 / 反转 / 电影」与「ISO 区间」组合筛选，一眼扫过每卷胶片的品牌配色、感光度、片种与停产年份微标，右侧字母滑轨带放大镜速查。
 - **可把玩的 3D 纸盒**：左右拖转查看正/端/背/侧面，支持倾角高光与阻尼回弹，还能切换 135 / 120 / 页片视图。
 
-### 2. 离线可追溯的中外胶片与品牌档案
-已收录 **53 款正式胶片专题、22 个中外品牌档案、66 件包装实物记录、33 张工艺研究卡、10 件影视作品线索与 8,710 条历史目录**（覆盖柯达、富士、伊尔福、爱克发、福马、ORWO 及国产乐凯、公元、上海、代代红等）。
+### 2. 离线可追溯的中外胶片与品牌档案（`catalog-v4`）
+已收录 **100 款正式胶片专题、24 篇精选胶片故事、23 个中外品牌档案（100% 双向关联）、72 件包装实物记录、35 条工艺说明、13 部影视作品线索与 8,710 条历史目录**（覆盖柯达、富士、伊尔福/HARMAN、爱克发、福马、ORWO、CineStill、宝丽来及国产乐凯、公元、上海、代代红等），其中 100 款均补齐在产/停产/复产状态，94 款附带原厂技术表或对照显影参考时长。
 
-> 每一条参数与关联都保留清晰出处，区分「待确认同款 / 规格不同 / 同系列 / 文献记载」，不把同名不同版次的胶片混为一谈。深度胶片发明史与摄影师作品故事栏目正在按新主编标准重新策划中，欢迎在社区投稿。
+> 每一条参数、保质期与故事都保留清晰出处与证据边界，绝不编造无据有效期，也不把同名不同版次的胶片混为一谈。欢迎通过社区模板投稿更多冷门卷与厂史线索。
 
-### 3. 个人录卷、手工配方与不靠网络的暗房计时器
-- **录卷与设备药液预设**：记录你常备的显影罐、药液配比、卷信息与私人备注，支持一键导出/恢复本地 JSON 备份。
-- **暗房原生计时器**：由设备单调时钟独立计时，锁屏、断网或系统改时间都不会丢秒；支持语音播报、全黑防眩光与超时记录。
-- **可选自带模型辅助（BYOK）**：所有核心功能 100% 离线可用；如需 AI 辅助整理实验计划，可在设置中接入你自己的 OpenAI 兼容接口（密钥仅存本机系统安全存储）。
+### 3. 暗房工艺手稿、过期卷修正与物理陪冲计时
+- **工艺手稿与迫拉冲 / 过期卷修正**：内置 10 套官方与社区经验模板（C-41 / E-6 / ECN-2 / 黑白 / 负片正冲等），自动读取资料库原厂显影参考时间；支持迫冲/拉冲实时画面效果提示、停产老卷一键「过期卷修正」（如 E100VS 按 EI 25 拍 + Pull -2 档）、20°C 水温补偿、Remjet 脱碳预洗与暗房套药寿命自动记卷。
+- **暗房原生计时与红光陪冲**：由设备单调时钟独立计时，锁屏、断网或系统改时间都不会丢秒；支持暗房红光护眼、防熄屏、离线/AI 陪冲旁白、多节拍震动/提示音与空罐演练。
+- **一页摄影师暗房手记**：冲洗完成后自动汇总计划与实测时长偏差、冲前批注、底片观察与样片记录，并支持一键导出/恢复本地 JSON 备份。
+- **可选自带模型辅助（BYOK）**：所有核心功能 100% 离线可用；如需 AI 辅助整理实验计划或生成个性化旁白，可在设置中接入你自己的 OpenAI 兼容接口（密钥仅存本机系统安全存储）。
 
 ### 4. 应用内一键拉取社区最新数据包
 内置只读资料库与你的个人档案完全分开存储。以后新增国产/日本胶片史、社区投稿的新胶卷保质期或官方停产勘误，在手机里点一下更新即可热切换，不用反复重装。
@@ -139,7 +141,7 @@
 ```bash
 cd film-wiki-app
 npm ci
-npm run verify      # TypeScript 检查 + 80 项领域/目录/管线/OTA 单元测试
+npm run verify      # TypeScript 检查 + 107 项领域/目录/管线/OTA 单元测试
 npm run web         # 本地浏览器预览布局（默认 http://127.0.0.1:8090/）
 ```
 
@@ -150,7 +152,7 @@ cd film-wiki-app
 npm run catalog:status                         # 查看当前生效库与候选库对比
 npm run catalog:check                          # 完整性、安全净荷、文风规范与证据链校验
 npm run catalog:sync -- --latest               # 切至最新候选库（自动更新单点绑定与破缓存）
-npm run catalog:publish -- --latest --tag data-v3.2  # 发布独立数据包到 GitHub Releases（供 App 热更新）
+npm run catalog:publish -- --latest --tag data-v4  # 发布独立数据包到 GitHub Releases（供 App 热更新）
 ```
 
 ### 原生构建（Android / iOS）
