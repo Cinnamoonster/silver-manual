@@ -60,7 +60,7 @@ test('checkGitHubUpdates detects both APK updates and standalone OTA catalog dat
   const nextManifest = {
     ...manifest,
     sha256: 'b'.repeat(64),
-    syncedAt: '2026-12-20T00:00:00.000Z',
+    syncedAt: new Date(Date.parse(manifest.syncedAt) + 86_400_000).toISOString(),
     counts: { ...manifest.counts, film: manifest.counts.film + 4 },
     sections: { ...manifest.sections, story: manifest.sections.story + 6 },
   }
